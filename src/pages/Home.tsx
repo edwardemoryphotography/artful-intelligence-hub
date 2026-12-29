@@ -359,6 +359,17 @@ export default function Home() {
       <div className="orb" style={{ width: 440, height: 190, top: '40%', right: '-5%' }} />
       <div className="orb" style={{ width: 400, height: 170, bottom: -50, left: '20%' }} />
       <div className="pointer-orb" aria-hidden />
+      {/* Neon palette is unreadable behind the light theme's dark text, so dark only. */}
+      {theme === 'dark' && (
+        <iframe
+          className="greeble-wall"
+          src={`${import.meta.env.BASE_URL}greeble-wall.html`}
+          title="Decorative background"
+          sandbox="allow-scripts"
+          tabIndex={-1}
+          aria-hidden
+        />
+      )}
 
       <header className="relative z-10 mx-auto flex max-w-6xl items-center justify-between px-6 pt-7">
         <div className="flex items-center gap-2.5">
