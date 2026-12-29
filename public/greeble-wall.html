@@ -1,0 +1,2304 @@
+<!DOCTYPE html>
+<!-- Greeble Systems · MIT License · https://labs.sntx.co/greeble-systems/LICENSE.txt -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>greebles_001 Embed</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #050010; }
+    body.embed-mode { color: #fff; }
+    #stage { position: relative; width: 100%; height: 100%; overflow: hidden; background: #050010; }
+    #canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="canvas"></canvas>
+  </div>
+  <script>
+    window.__GREEBLES_EMBED__ = true;
+    window.__GREEBLES_CONFIG__ = {"bgColor":"#050010","panelBg":"#100320","borderColor":"#531169","accentColor":"#ff00b3","accentDim":"#00faff","accentBright":"#ff92ed","glowColor":"#ff00ce","textColor":"#46edff","glowIntensity":2,"animationSpeed":0.35,"greeblingDensity":1.2,"panelSpacing":12,"floatingDensity":1,"seed":123,"heroPanels":0.48,"interaction":"Subtle","idleScan":true,"colorPreset":"Neon Night"};
+  </script>
+  <script type="module">
+/*! Greeble Systems · MIT License · https://labs.sntx.co/greeble-systems/LICENSE.txt */
+// greebles_001
+// Customizable sci-fi greeble generator for embeddable website backgrounds
+
+const stage = document.getElementById('stage');
+const displayCanvas = document.getElementById('canvas');
+const controls = document.getElementById('controls');
+const MAX_DPR = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+let DPR = MAX_DPR;
+const searchParams = new URLSearchParams(window.location.search);
+const isStaticCustomer = window.__GREEBLES_STATIC_CUSTOMER__ === true;
+const isEmbedMode = window.__GREEBLES_EMBED__ === true || searchParams.get('embed') === '1';
+let W, H;
+let resizeFrame = 0;
+let resizeTimer = 0;
+
+// ── Config ──────────────────────────────────────────────
+const DEFAULT_CONFIG = {
+  bgColor: '#0a0a08',
+  panelBg: '#0e0e0b',
+  borderColor: '#2a2a1e',
+  accentColor: '#ff7b00',
+  accentDim: '#00ccff',
+  accentBright: '#ffae00',
+  glowColor: '#ffbf00',
+  textColor: '#887744',
+  glowIntensity: 2.0,
+  animationSpeed: 1.0,
+  greeblingDensity: 0.75,
+  panelSpacing: 5,
+  floatingDensity: 1,
+  seed: 123,
+  heroPanels: 0.16,
+  interaction: 'Subtle',
+  idleScan: true,
+  colorPreset: 'Default',
+};
+
+const config = { ...DEFAULT_CONFIG };
+const exportSettings = {
+  iframeHeight: 720,
+};
+
+const LICENSE_NOTE = 'Greeble Systems · MIT License · https://labs.sntx.co/greeble-systems/LICENSE.txt';
+// Built from pieces so this file can be inlined in a script tag safely.
+const licenseComment = () => '<' + '!-- ' + LICENSE_NOTE + ' --' + '>';
+
+const colorKeys = [
+  'bgColor',
+  'panelBg',
+  'borderColor',
+  'accentColor',
+  'accentDim',
+  'accentBright',
+  'glowColor',
+  'textColor',
+];
+
+const exportKeys = [
+  'bgColor',
+  'panelBg',
+  'borderColor',
+  'accentColor',
+  'accentDim',
+  'accentBright',
+  'glowColor',
+  'textColor',
+  'glowIntensity',
+  'animationSpeed',
+  'greeblingDensity',
+  'panelSpacing',
+  'floatingDensity',
+  'seed',
+  'heroPanels',
+  'interaction',
+  'idleScan',
+  'colorPreset',
+];
+
+const colorPresets = {
+  Default: {
+    bgColor: '#0a0a08',
+    panelBg: '#0e0e0b',
+    borderColor: '#2a2a1e',
+    accentColor: '#ff7b00',
+    accentDim: '#00ccff',
+    accentBright: '#ffae00',
+    glowColor: '#ffbf00',
+    textColor: '#887744',
+  },
+  // Background, plate, border, primary, secondary, highlight, glow, lettering.
+  Phosphor: palette('020502 0a110b 42936a 4ef82b 39ce55 d2e78a 4ef82b b2df88'),
+  Whiteout: palette('000000 080808 484848 ffffff e2e2e2 ffffff ffffff dddddd'),
+  'Neon Night': palette('050010 100320 531169 ff00b3 00faff ff92ed ff00ce 46edff'),
+  Sodium: palette('03111a 070c10 086573 ff4800 00ffb3 ffa51a ff5a00 00ffe5'),
+  'Signal Red': palette('0a0606 171314 843032 ec132e e0e0e0 f3c3c9 ec132e e0e0e0'),
+  'Lamp Amber': palette('0c0502 190b03 b25a00 ff8a00 f56500 ffcf6e ff8000 ffa632'),
+  'Ink and Paper': palette('e6e3dc d5d1c8 0a0a0a cd4d4c e7a978 0a0a0a 000000 0a0a0a'),
+};
+
+function palette(hex) {
+  return Object.fromEntries(hex.split(' ').map((value,i) => [colorKeys[i], '#' + value]));
+}
+
+const legacyThemes = {
+  Meltdown: 'Signal Red', Crimson: 'Signal Red',
+  'Gilt Dusk': 'Lamp Amber', Amber: 'Lamp Amber', 'Amber Monochrome': 'Lamp Amber',
+  'Hazard Deck': 'Lamp Amber', Hazard: 'Lamp Amber',
+  'Cold Boot': 'Whiteout', Cryo: 'Whiteout', Arctic: 'Whiteout', 'Ice Station': 'Whiteout',
+  'Rain Neon': 'Neon Night', Synthwave: 'Neon Night', 'Deep Space': 'Neon Night',
+  Biomech: 'Phosphor', Acid: 'Phosphor', 'Bio Terminal': 'Phosphor',
+  Plasma: 'Neon Night', Ultraviolet: 'Neon Night', 'Reactor Core': 'Sodium',
+};
+
+// Exports include every swatch. Replace obsolete defaults while retaining edits.
+const retiredPalettes = {
+  Phosphor: palette('000502 021006 075427 00ff50 00df37 94ffaf 00ff49 36e16c'),
+  'Cold Boot': palette('020912 050a0e 156786 19eaff ff2734 eaffff 009aff a2faff'),
+  'Meltdown': palette('080001 0b0505 950d19 ff1027 ffa000 ff5935 ff0011 ff561a'),
+  'Rain Neon': palette('02051a 05081a 25399f 298cff ff1361 ff71ac 183aff ff2167'),
+  Biomech: palette('070b01 090b05 677606 caff00 fff2be ffffe5 99ff00 eaff83'),
+  'Hazard Deck': palette('020200 070704 817000 ffe600 ffb900 ff2424 ffe000 ffee00'),
+  Cryo: palette('03132a 050d19 157197 e3faff 65ffca 57bcff 007aff 8bffef'),
+  'Gilt Dusk': palette('100700 0c0905 8a4700 ffc526 ff7800 00faff ff9500 58fff9'),
+};
+
+function loadConfig(values) {
+  if (!values || typeof values !== 'object') return;
+  const name = values.colorPreset;
+  const theme = Object.hasOwn(legacyThemes, name) ? legacyThemes[name] : name;
+  if (Object.hasOwn(colorPresets, theme)) Object.assign(config, colorPresets[theme], {colorPreset:theme});
+  const old = retiredPalettes[name] ?? (Object.hasOwn(legacyThemes,name)
+    ? Object.values(retiredPalettes).find(p => p.bgColor === values.bgColor && p.panelBg === values.panelBg)
+    : undefined);
+  for (const key of exportKeys) {
+    if (old && old[key] && values[key] === old[key]) continue;
+    if (key !== 'colorPreset' && Object.hasOwn(values,key)) config[key] = values[key];
+  }
+}
+
+function readConfigFromUrl() {
+  loadConfig(window.__GREEBLES_CONFIG__);
+  const encoded = searchParams.get('config');
+  if (!encoded) return;
+  try {
+    loadConfig(JSON.parse(atob(encoded)));
+  } catch (error) {
+    console.warn('Unable to parse config from URL.', error);
+  }
+}
+
+function getSerializableConfig() {
+  return exportKeys.reduce((payload, key) => {
+    payload[key] = config[key];
+    return payload;
+  }, {});
+}
+
+function buildShareUrl({ embed = false } = {}) {
+  const url = new URL(window.location.href);
+  url.searchParams.set('config', btoa(JSON.stringify(getSerializableConfig())));
+  if (embed) {
+    url.searchParams.set('embed', '1');
+  } else {
+    url.searchParams.delete('embed');
+  }
+  return url.toString();
+}
+
+function escapeHtmlAttribute(value) {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+let mainSourcePromise = null;
+
+async function getMainSource() {
+  if (typeof window.__GREEBLES_MAIN_SOURCE__ === 'string' && window.__GREEBLES_MAIN_SOURCE__.length > 0) {
+    return window.__GREEBLES_MAIN_SOURCE__;
+  }
+
+  if (!mainSourcePromise) {
+    mainSourcePromise = fetch(new URL('./main.js', import.meta.url)).then((response) => response.text());
+  }
+
+  return mainSourcePromise;
+}
+
+async function buildStandaloneHtml() {
+  const mainSource = await getMainSource();
+
+  return `<!DOCTYPE html>
+${licenseComment()}
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>greebles_001 Embed</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: ${config.bgColor}; }
+    body.embed-mode { color: #fff; }
+    #stage { position: relative; width: 100%; height: 100%; overflow: hidden; background: ${config.bgColor}; }
+    #canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="canvas"></canvas>
+  </div>
+  <script>
+    window.__GREEBLES_EMBED__ = true;
+    window.__GREEBLES_CONFIG__ = ${JSON.stringify(getSerializableConfig())};
+  <\/script>
+  <script type="module">
+${mainSource.replace(/<[/]script/gi, '<\\/script')}
+  <\/script>
+</body>
+</html>`;
+}
+
+async function buildIframeSrcdocMarkup() {
+  const html = await buildStandaloneHtml();
+  const heightPx = exportSettings.iframeHeight === "full" ? "100vh" : `${Math.round(exportSettings.iframeHeight)}px`;
+  const iframeMarkup = `${licenseComment()}
+<div style="width:100%;height:${heightPx};overflow:hidden;"><iframe srcdoc="${escapeHtmlAttribute(html)}" loading="lazy" title="greebles_001 embed" scrolling="no" sandbox="allow-scripts" style="width:100%;height:100%;border:0;display:block;overflow:hidden;background:${config.bgColor};" referrerpolicy="no-referrer"></iframe></div>`;
+
+  return iframeMarkup;
+}
+
+// A plain brief a coding agent can follow to add the wall with the visitor's settings.
+function buildAgentPrompt() {
+  const page = new URL('../', import.meta.url).href;
+  const settings = JSON.stringify(getSerializableConfig());
+  const height = exportSettings.iframeHeight === 'full' ? '100vh' : `${Math.round(exportSettings.iframeHeight)}px`;
+  const fence = '`'.repeat(3);
+  return [
+    'Add Greeble Systems to my website.',
+    '',
+    `What it is: a living sci-fi instrument wall from Syntax Labs, an animated canvas of panels, gauges and readouts. It fills whatever container it sits in and redraws itself at any size. Demo: ${page}`,
+    '',
+    `License: MIT. Free to use in any project, including commercial ones. Keep the license line at the top of the code, and save the license file with it. Full text: ${page}LICENSE.txt`,
+    '',
+    `Code: ${page}assets/main.js is one self-contained JavaScript module with no dependencies. Save a copy into my project as greeble-systems.js rather than linking to the Labs copy.`,
+    '',
+    `Theme: ${config.colorPreset}. My settings are in __GREEBLES_CONFIG__ below. Keep them as they are.`,
+    '',
+    'Steps:',
+    '1. Create greeble-systems.html next to greeble-systems.js:',
+    fence + 'html',
+    '<!DOCTYPE html>',
+    licenseComment(),
+    '<html lang="en">',
+    '<head>',
+    '  <meta charset="UTF-8">',
+    '  <meta name="viewport" content="width=device-width, initial-scale=1">',
+    '  <style>',
+    `    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: ${config.bgColor}; }`,
+    '    #stage { position: relative; width: 100%; height: 100%; overflow: hidden; }',
+    '    #canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }',
+    '  </style>',
+    '</head>',
+    '<body>',
+    '  <div id="stage"><canvas id="canvas"></canvas></div>',
+    '  <script>',
+    '    window.__GREEBLES_EMBED__ = true;',
+    `    window.__GREEBLES_CONFIG__ = ${settings};`,
+    '  </' + 'script>',
+    '  <script type="module" src="./greeble-systems.js"></' + 'script>',
+    '</body>',
+    '</html>',
+    fence,
+    `2. Show greeble-systems.html in an iframe where I want the wall: width 100%, height ${height}, border 0, display block. It fits any size, so match the height to the section it sits in.`,
+    '3. If my site is on Webflow, Framer or Squarespace and you can\'t add files there, tell me to use "Copy embed code" on the Greeble Systems page instead.',
+  ].join('\n');
+}
+
+function showToast(message) {
+  let toast = document.getElementById('toast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'toast';
+    toast.style.position = 'fixed';
+    toast.style.left = '50%';
+    toast.style.bottom = '24px';
+    toast.style.transform = 'translateX(-50%)';
+    toast.style.padding = '10px 14px';
+    toast.style.border = '1px solid rgba(255, 174, 0, 0.35)';
+    toast.style.background = 'rgba(10, 10, 8, 0.92)';
+    toast.style.color = '#fff0b8';
+    toast.style.font = '12px/1.2 monospace';
+    toast.style.letterSpacing = '0.04em';
+    toast.style.zIndex = '100';
+    toast.style.pointerEvents = 'none';
+    document.body.appendChild(toast);
+  }
+
+  toast.textContent = message;
+  toast.style.opacity = '1';
+  clearTimeout(showToast.timeoutId);
+  showToast.timeoutId = window.setTimeout(() => {
+    toast.style.opacity = '0';
+  }, 1600);
+}
+
+async function copyText(value, message) {
+  try {
+    await navigator.clipboard.writeText(value);
+    showToast(message);
+  } catch (error) {
+    console.error('Clipboard write failed.', error);
+    window.alert(value);
+  }
+}
+
+function downloadTextFile(filename, contents) {
+  const blob = new Blob([contents], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function showStartHereSplash() {
+  if (isEmbedMode || !isStaticCustomer) return;
+
+  const overlay = document.createElement('div');
+  overlay.id = 'start-here';
+  overlay.className = 'start-here';
+  const card = document.createElement('section');
+  card.className = 'start-card';
+  card.setAttribute('aria-labelledby', 'start-title');
+  const title = document.createElement('h1');
+  title.id = 'start-title';
+  title.textContent = 'Greeble Systems';
+  card.appendChild(title);
+  const lines = [
+    ['start-intro', 'A sci-fi background for your site.'],
+    ['start-step', 'Pick a theme.'],
+    ['start-step', 'Shuffle until you like the layout.'],
+    ['start-step', 'Copy the embed code to your site.'],
+  ];
+  for (const [className, text] of lines) {
+    const paragraph = document.createElement('p');
+    paragraph.className = className;
+    paragraph.innerHTML = text.replace(/ (\S+)(<\/em>)?$/, '\u00a0$1$2');
+    card.appendChild(paragraph);
+  }
+  const close = document.createElement('button');
+  close.className = 'start-close';
+  close.type = 'button';
+  close.textContent = 'Got it';
+  function dismiss() {
+    overlay.classList.add('is-closing');
+    document.body.classList.remove('start-card-open');
+    document.removeEventListener('keydown', onKey);
+    window.setTimeout(() => overlay.remove(), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240);
+  }
+  function onKey(event) { if (event.key === 'Escape') dismiss(); }
+  close.addEventListener('click', dismiss);
+  document.addEventListener('keydown', onKey);
+  card.appendChild(close);
+  overlay.appendChild(card);
+  document.body.classList.add('start-card-open');
+  document.body.appendChild(overlay);
+}
+
+readConfigFromUrl();
+document.body.classList.toggle('embed-mode', isEmbedMode);
+document.title = isEmbedMode ? 'greebles_001 Embed' : 'Greeble Systems';
+
+let ctx = displayCanvas.getContext('2d', { alpha: false });
+let staticKey = '';
+let scanStart = 0;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+const borderLayer = document.createElement('canvas');
+
+function resize() {
+  const nextWidth = stage.clientWidth;
+  const nextHeight = stage.clientHeight;
+
+  if (!nextWidth || !nextHeight) return;
+
+  if (W === nextWidth && H === nextHeight) return;
+  W = nextWidth;
+  H = nextHeight;
+  // Avoid allocating two 33 MP surfaces on a 4K high-DPI display.
+  const budgetScale = Math.sqrt(12000000 / (W * H));
+  DPR = scaleSteps.filter(scale => scale <= budgetScale).pop() || 1;
+  resetStyles();
+  displayCanvas.width = Math.max(1, Math.round(W * DPR));
+  displayCanvas.height = Math.max(1, Math.round(H * DPR));
+
+  regeneratePanelLayout();
+}
+
+function hasValidViewportSize() {
+  return Number.isFinite(W) && Number.isFinite(H) && W > 0 && H > 0;
+}
+
+function scheduleResize() {
+  if (resizeTimer) clearTimeout(resizeTimer);
+  if (resizeFrame) {
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = 0;
+  }
+
+  // Wait for the stage/sidebar transition to settle so we only rebuild once.
+  resizeTimer = window.setTimeout(() => {
+    resizeTimer = 0;
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = 0;
+      resize();
+    });
+  }, 120);
+}
+
+window.addEventListener('resize', scheduleResize);
+new ResizeObserver(scheduleResize).observe(stage);
+
+// ── SHPanel ─────────────────────────────────────────────
+let panelLayout = [];
+const colorControls = {};
+
+function applyColorPreset(presetName) {
+  const preset = colorPresets[presetName];
+  if (!preset) return;
+
+  config.colorPreset = presetName;
+
+  colorKeys.forEach((key) => {
+    config[key] = preset[key];
+    colorControls[key]?.setValue(preset[key]);
+  });
+}
+
+let layoutTimer = 0;
+function scheduleLayoutRegeneration() {
+  clearTimeout(layoutTimer);
+  layoutTimer = window.setTimeout(regeneratePanelLayout, 100);
+}
+
+function regeneratePanelLayout() {
+  staticKey = '';
+  const reveal = !panelLayout.length && !reduced.matches;
+  const revealStart = performance.now()+20;
+  const duration = 350;
+  if (reveal) scanStart = max(scanStart, revealStart+duration);
+  panelLayout = generatePanelLayout({
+    revealStartAt: reveal ? revealStart : -500,
+    revealStepMs: 6,
+    revealDurationMs: 90,
+    maxRevealTotalMs: duration,
+  });
+}
+
+if (!isEmbedMode && controls && searchParams.get('dev') !== '1') {
+  import('./studio.js').then(({mountStudio}) => mountStudio(controls, {
+    config, colorPresets, applyColorPreset, regeneratePanelLayout,
+    exportSettings, buildIframeSrcdocMarkup, buildStandaloneHtml, downloadTextFile, buildAgentPrompt,
+  }));
+} else if (!isEmbedMode && controls && window.SHPanel) {
+  const panel = new SHPanel(controls);
+  // The fixed drawer sits outside grid flow. Reserve its visible width while
+  // it transitions and let the stage observer debounce the actual rebuild.
+  if (getComputedStyle(controls).position === 'fixed') {
+    const fitStage = () => {
+      stage.style.marginRight = `${controls.offsetWidth}px`;
+    };
+    fitStage();
+    new ResizeObserver(fitStage).observe(controls);
+  }
+  const colorsF = panel.folder('Colors');
+  const colorPresetControl = colorsF.select(config, 'colorPreset', {
+    label: 'Color Preset',
+    options: Object.keys(colorPresets),
+  });
+  colorPresetControl.on('change', (event) => {
+    applyColorPreset(event.value);
+    colorPresetControl.setValue(config.colorPreset);
+  });
+
+  colorControls.bgColor = colorsF.color(config, 'bgColor', { label: 'Background' });
+  colorControls.panelBg = colorsF.color(config, 'panelBg', { label: 'Panel Fill' });
+  colorControls.borderColor = colorsF.color(config, 'borderColor', { label: 'Borders' });
+  colorControls.accentColor = colorsF.color(config, 'accentColor', { label: 'Accent' });
+  colorControls.accentDim = colorsF.color(config, 'accentDim', { label: 'Accent Dim' });
+  colorControls.accentBright = colorsF.color(config, 'accentBright', { label: 'Accent Bright' });
+  colorControls.glowColor = colorsF.color(config, 'glowColor', { label: 'Glow' });
+  colorControls.textColor = colorsF.color(config, 'textColor', { label: 'Text' });
+
+  const compositionF = panel.folder('Composition');
+  compositionF.slider(config, 'greeblingDensity', { min: 0.35, max: 2.5, step: 0.05, label: 'Density' })
+    .on('change', scheduleLayoutRegeneration);
+  compositionF.slider(config, 'panelSpacing', { min: 2, max: 14, step: 1, label: 'Panel Spacing' })
+    .on('change', scheduleLayoutRegeneration);
+  compositionF.slider(config, 'floatingDensity', { min: 0, max: 2, step: 0.05, label: 'Floating Detail' });
+
+  const heroes = compositionF.slider(config, 'heroPanels', { min: 0, max: 0.5, step: 0.01, label: 'Hero Panels' });
+  heroes.on('change', scheduleLayoutRegeneration);
+  const layoutSeed = compositionF.slider(config, 'seed', { min: 1, max: 9999, step: 1, label: 'Seed' });
+  layoutSeed.on('change', scheduleLayoutRegeneration);
+  compositionF.button('Shuffle', () => {
+    layoutSeed.setValue(1 + Math.floor(Math.random() * 9999));
+    regeneratePanelLayout();
+  });
+
+  const fxF = panel.folder('Effects');
+  fxF.slider(config, 'glowIntensity', { min: 0.2, max: 3, step: 0.05, label: 'Glow Strength' });
+
+  const animF = panel.folder('Animation');
+  animF.slider(config, 'animationSpeed', { min: 0, max: 3, step: 0.1, label: 'Speed' });
+
+  const interaction = animF.select(config, 'interaction', {
+    label: 'Interaction', options: ['Off', 'Subtle', 'Strong'],
+  });
+
+  const idleScan = animF.toggle(config, 'idleScan', { label: 'Idle Scan' });
+
+  const exportF = panel.folder('Export');
+  exportF.slider(exportSettings, 'iframeHeight', { min: 240, max: 1400, step: 10, label: 'Embed Height' });
+  exportF.button('Copy Config JSON', () => {
+    copyText(JSON.stringify(getSerializableConfig(), null, 2), 'Copied config JSON');
+  });
+  if (!isStaticCustomer) {
+    exportF.button('Copy Share URL', () => {
+      copyText(buildShareUrl(), 'Copied share URL');
+    });
+  }
+  exportF.button('Copy Iframe Embed', async () => {
+    const iframeMarkup = await buildIframeSrcdocMarkup();
+    copyText(iframeMarkup, 'Copied iframe embed');
+  });
+  exportF.button('Download Standalone HTML', async () => {
+    const standaloneHtml = await buildStandaloneHtml();
+    downloadTextFile('greebles-001-embed.html', standaloneHtml);
+    showToast('Downloaded standalone HTML');
+  });
+  exportF.button('Reset Defaults', () => {
+    Object.assign(config, DEFAULT_CONFIG);
+    applyColorPreset(config.colorPreset);
+    regeneratePanelLayout();
+    heroes.setValue(config.heroPanels);
+    layoutSeed.setValue(config.seed);
+    interaction.setValue(config.interaction);
+    idleScan.setValue(config.idleScan);
+    showToast('Reset to defaults');
+  });
+} else if (controls) {
+  // Keep the editor bootstrap from adding its fallback drawer in embed mode.
+  controls.classList.add('sh-panel');
+  controls.style.display = 'none';
+  controls.hidden = true;
+}
+
+scheduleResize();
+
+// Invalidate after restore and context switches so cached styles never leak.
+let lastFillStyle, lastStrokeStyle;
+function resetStyles() { lastFillStyle = lastStrokeStyle = null; }
+function restoreContext() { ctx.restore(); resetStyles(); }
+function setFillStyle(value) { if (lastFillStyle !== value) { ctx.fillStyle = value; lastFillStyle = value; } }
+function setStrokeStyle(value) { if (lastStrokeStyle !== value) { ctx.strokeStyle = value; lastStrokeStyle = value; } }
+
+// ── Helpers ─────────────────────────────────────────────
+const rgbCache = new Map();
+const rgbaCache = new Map();
+const vividThemes = new Set(['Sodium','Signal Red','Lamp Amber']);
+let paper = false;
+function hexToRgb(hex) {
+  if (rgbCache.has(hex)) return rgbCache.get(hex);
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  const rgb = [r, g, b];
+  rgbCache.set(hex, rgb);
+  return rgb;
+}
+
+function rgba(hex, a) {
+  let colors = rgbaCache.get(hex);
+  if (!colors) { colors = new Array(129); rgbaCache.set(hex, colors); }
+  const alpha = Math.max(0, Math.min(128, Math.round(a * 128)));
+  if (!colors[alpha]) {
+    const rgb = hexToRgb(hex);
+    // Lift dim segments and compress the top end so live peaks stay distinct.
+    // Only adjust instrument inks, and only on a cache miss.
+    let opacity = alpha / 128;
+    if (vividThemes.has(config.colorPreset) &&
+        (hex === config.accentColor || hex === config.accentDim || hex === config.accentBright)) {
+      opacity = Math.min(opacity * (1.3 + 1.05 * opacity), .79 + .21 * opacity);
+    }
+    if (paper && hex === ink) {
+      // Keep screens pale, with solid ink for the strongest traces.
+      opacity = opacity < .4 ? opacity * .82 : Math.min(1, .328 + (opacity-.4)*1.68);
+    }
+    colors[alpha] = `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${opacity})`;
+  }
+  return colors[alpha];
+}
+
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+// Seeded pseudo-random for deterministic panel layout
+let seed = 42;
+function srand(s) { seed = s; }
+function rand() {
+  seed = (seed * 16807 + 0) % 2147483647;
+  return (seed - 1) / 2147483646;
+}
+
+// Align both sides independently at fractional backing scales.
+function bezel(x, y, w, h) {
+  const left = snap(x), top = snap(y);
+  const stroke = round(DPR) / DPR;
+  ctx.lineWidth = stroke;
+  ctx.strokeRect(left+stroke/2, top+stroke/2,
+    snap(x+w)-left-stroke, snap(y+h)-top-stroke);
+  ctx.lineWidth = 1;
+}
+
+function drawPanelBorder(x, y, w, h) {
+  setStrokeStyle(rgba(config.borderColor, paper ? 1 : 0.5));
+  ctx.lineWidth = 1;
+  bezel(x,y,w,h);
+  setFillStyle(rgba(config.panelBg, 0.6));
+  ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
+
+  // Corner greeblings
+  const cs = 4;
+  const cc = rgba(config.textColor, 0.47);
+  setFillStyle(cc);
+  // TL
+  ctx.fillRect(x, y, cs, 1); ctx.fillRect(x, y, 1, cs);
+  // TR
+  ctx.fillRect(x + w - cs, y, cs, 1); ctx.fillRect(x + w - 1, y, 1, cs);
+  // BL
+  ctx.fillRect(x, y + h - 1, cs, 1); ctx.fillRect(x, y + h - cs, 1, cs);
+  // BR
+  ctx.fillRect(x + w - cs, y + h - 1, cs, 1); ctx.fillRect(x + w - 1, y + h - cs, 1, cs);
+}
+
+function drawPanelGlow() {
+  if (paper || config.glowIntensity <= 0) return;
+
+  const intensity = config.glowIntensity * (config.colorPreset === 'Default' ? 1 : 1.3);
+  // Concentrate the extra light at the edges above Bright. Keep the
+  // original radius and opacity for the default wall.
+  const boost = Math.max(0,config.glowIntensity-2);
+  const blur = (8 + intensity * 12) / (1+boost*3);
+  const alpha = Math.min(0.42, 0.04 + intensity * 0.06 + boost*.16);
+
+  ctx.save();
+  ctx.shadowColor = rgba(config.glowColor, 0.95);
+  ctx.shadowBlur = blur;
+  setStrokeStyle(rgba(config.glowColor, alpha));
+  ctx.lineWidth = 1;
+
+  for (const {x,y,w,h} of panelLayout) {
+    if (w>=10 && h>=10) bezel(x,y,w,h);
+  }
+
+  restoreContext();
+}
+
+function drawTicksH(x, y, w, spacing, t) {
+  const count = Math.floor(w / spacing);
+  for (let level = 0; level < 2; level++) {
+    ctx.beginPath();
+    for (let i = 0; i <= count; i++) {
+      if (Number(Math.sin(t * 0.003 + i * 0.8) > 0.3) === level)
+        ctx.rect(x + i * spacing, y, 1, i % 4 === 0 ? 4 : 2);
+    }
+    setFillStyle(rgba(guide, 0.4 * (level ? 1 : 0.3)));
+    ctx.fill();
+  }
+}
+
+function drawTicksV(x, y, h, spacing, t) {
+  const count = Math.floor(h / spacing);
+  for (let level = 0; level < 2; level++) {
+    ctx.beginPath();
+    for (let i = 0; i <= count; i++) {
+      if (Number(Math.sin(t * 0.002 + i * 1.1) > 0.2) === level)
+        ctx.rect(x, y + i * spacing, i % 4 === 0 ? 4 : 2, 1);
+    }
+    setFillStyle(rgba(guide, 0.4 * (level ? 1 : 0.4)));
+    ctx.fill();
+  }
+}
+
+function drawKnobBase(kx, ky, kr) {
+  const plateW = kr * 3.2, plateH = kr * 3.2;
+  setStrokeStyle(rgba(config.borderColor, 0.28));
+  ctx.lineWidth = 1;
+  ctx.strokeRect(kx - plateW / 2, ky - plateH / 2, plateW, plateH);
+
+  setStrokeStyle(rgba(guide, 0.18));
+  ctx.beginPath();
+  ctx.moveTo(kx - plateW / 2, ky);
+  ctx.lineTo(kx + plateW / 2, ky);
+  ctx.moveTo(kx, ky - plateH / 2);
+  ctx.lineTo(kx, ky + plateH / 2);
+  ctx.stroke();
+
+  setStrokeStyle(rgba(guide, 0.42));
+  ctx.beginPath();
+  ctx.arc(kx, ky, kr + 2, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(kx, ky, kr, 0, Math.PI * 2);
+  ctx.stroke();
+
+  for (let ti = 0; ti < 12; ti++) {
+    const ta = (ti / 12) * Math.PI * 2;
+    const tr = kr + (ti % 3 === 0 ? 4 : 2);
+    setFillStyle(rgba(guide, ti % 3 === 0 ? 0.35 : 0.2));
+    ctx.fillRect(
+      kx + Math.cos(ta) * tr - 0.5,
+      ky + Math.sin(ta) * tr - 0.5,
+      1,
+      1
+    );
+  }
+
+}
+// Instruments share an inset drawing area. The plate pass runs only when
+// rebuilding the cache. The live pass uses seconds on a local signal clock.
+const TAU = Math.PI * 2;
+const { sin, cos, round, floor, min, max, abs } = Math;
+const snap = n => round(n * DPR) / DPR;
+
+function block(x, y, w, h, color, alpha = 1) {
+  setFillStyle(rgba(color, alpha));
+  const left = snap(x), top = snap(y);
+  ctx.fillRect(left, top, max(1 / DPR, snap(x + w) - left), max(1 / DPR, snap(y + h) - top));
+}
+function line(x, y, u, v, color, alpha) {
+  setStrokeStyle(rgba(color, alpha));
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(u, v);
+  ctx.stroke();
+}
+function ring(x, y, r, color, alpha, start = 0, end = TAU, weight = 1) {
+  setStrokeStyle(rgba(color, alpha));
+  ctx.lineWidth = weight;
+  ctx.beginPath();
+  ctx.arc(x, y, r, start, end);
+  ctx.stroke();
+  ctx.lineWidth = 1;
+}
+// Local change: no words or numbers. The readings are invented, and this wall
+// sits behind real status, so label, lettering and digits draw nothing.
+function label(x, y, text, alpha = 0.85) {
+  return;
+  setFillStyle(rgba(ink, paper ? 1 : alpha));
+  ctx.font = '8px monospace';
+  ctx.fillText(text, snap(x), snap(y));
+}
+function brackets(x, y, w, h, length, color, alpha) {
+  setFillStyle(rgba(color, alpha));
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const dx = i & 1 ? -1 : 1, dy = i & 2 ? -1 : 1;
+    const u = snap(dx > 0 ? x : x + w), v = snap(dy > 0 ? y : y + h);
+    ctx.rect(u, v, length * dx, dy);
+    ctx.rect(u, v, dx, length * dy);
+  }
+  ctx.fill();
+}
+function grid({x,y,w,h}, spacing = 13) {
+  if (h>=36 && w>=58) {
+    for (let i=3;i<w;i+=4) block(x+i,y+h/2-1,1,3,guide,.32);
+    for (let j=3;j<h;j+=4) block(x+w/2-1,y+j,3,1,guide,.32);
+  }
+  brackets(x,y,w,h,4,guide,.48);
+  const nx = max(2, round(w / spacing)), ny = max(2, round(h / spacing));
+  ctx.beginPath();
+  for (let i = 0; i <= nx; i++) ctx.rect(snap(x + w*i/nx), y, 1, h);
+  for (let i = 0; i <= ny; i++) ctx.rect(x, snap(y + h*i/ny), w, 1);
+  setFillStyle(rgba(guide, 0.09));
+  ctx.fill();
+}
+function scaleTicks(cx, cy, r, n, start, range) {
+  ctx.beginPath();
+  for (let i = 0; i <= n; i++) {
+    const a = start + range*i/n, d = r - (i%4 ? 2 : 5);
+    ctx.moveTo(cx + cos(a)*d, cy + sin(a)*d);
+    ctx.lineTo(cx + cos(a)*r, cy + sin(a)*r);
+  }
+  setStrokeStyle(rgba(guide, 0.62));
+  ctx.stroke();
+}
+
+// Seven-segment registers. Build the lit path only when a digit changes.
+// The unlit electrodes live on the plate, including on the dial itself.
+const electrodes = [[1,0,3,1],[4,1,1,3],[4,5,1,3],[1,8,3,1],
+  [0,5,1,3],[0,1,1,3],[1,4,3,1]];
+const masks = [63,6,91,79,102,109,125,7,127,111];
+function digits(owner,x,y,value,ink,alpha) {
+  return;
+  if (owner.value!==value) {
+    owner.value=value;
+    const path=owner.segments=new Path2D();
+    for (let i=2;i>=0;i--) {
+      const mask=masks[value%10];
+      value=floor(value/10);
+      for (let j=0;j<7;j++) if (mask & (1<<j)) {
+        const [u,v,w,h]=electrodes[j];
+        path.rect(round(x)+7*i+u,round(y)+v,w,h);
+      }
+    }
+  }
+  setFillStyle(rgba(ink,alpha));
+  ctx.fill(owner.segments);
+}
+
+function glass(p) {
+  const {x,y,w,h}=p;
+  if (paper || w<32 || h<24) return;
+  const sheen=ctx.createLinearGradient(x,y,x,y+h);
+  sheen.addColorStop(0,rgba(guide,.085));
+  sheen.addColorStop(.18,rgba(guide,.012));
+  sheen.addColorStop(.68,rgba(config.bgColor,0));
+  sheen.addColorStop(1,rgba(config.bgColor,.62));
+  setFillStyle(sheen);
+  ctx.fillRect(x+2,y+2,w-4,h-4);
+  setFillStyle(rgba(config.textColor,.048));
+  ctx.beginPath();
+  for (let j=4;j<h-3;j+=3) ctx.rect(x+3,y+j,w-6,1);
+  ctx.fill();
+  block(x+4,y+2,w-8,1,config.accentBright,.09);
+  if (w>=62 && h>=40) {
+    for (let i=0;i<3;i++) block(x+w-16+i*4,y+h-3,2,1,guide,.36);
+    block(x+6,y+h-3,min(18,w*.13),1,primary,.38);
+  }
+}
+
+// Each channel supplies the same sample to its register and history strip.
+// Values are sampled in signal time so an idle sweep also advances the chart.
+const channels = new Map([
+  [gauge, 'TORQUE Nm', t=>needle(t)*240],
+  [radar, 'AZIMUTH °', t=>t*1.45/TAU%1*360],
+  [orbit, 'TRANSIT °', t=>t*.75/TAU%1*360],
+  [horizon, 'ROLL °', t=>31.51*sin(.68*t)],
+  [rings, 'RESERVE %', t=>53+40*sin(t*.4)],
+  [knobs, 'TRIM dB', t=>24*(needle(t)-.5)],
+  [scope, 'CARRIER V', (t,p)=>wave(0,t,p.seed)*10],
+  [vector, 'PHASE °', t=>t*.6/TAU%1*360],
+  [seismograph, 'SHOCK mg', t=>100*impulse(t*2+10)],
+  [mesh, 'RIDGE m', t=>240+120*cos(t)],
+  [spectrum, 'BAND I dB', t=>20*Math.log10(band(0,t))],
+  [matrix, 'PACKET bit', t=>floor(t*8)%256],
+  [scan, 'ARCHIVE ln', (t,p)=>floor(t*2)%floor(p.h/5)],
+  [sliders, 'FADER %', t=>100*fader(t,0)],
+  [pressure, 'MANIFOLD kPa', t=>100*valve(t,0)],
+  [vu, 'LEVEL dB', t=>20*Math.log10(meterLevel(t,0))],
+  [lamps, 'RELAY ch', (t,p)=>floor(t*5)%min(22,floor(p.w/8))+1],
+  [tuner, 'DIAL MHz', t=>40+60*(.05+.9*needle(t*.86))],
+  [ladder, 'ALTITUDE m', (t,p)=>500-(p.h-12)*.9*sin(t*.68)],
+  [sequencer, 'PULSE st', (t,p)=>1+floor(t*5)%min(16,floor(p.w/9))],
+  [network, 'ROUTE %', t=>100*(t*.75%1)],
+  [waterfall, 'CHIRP kHz', t=>24*chirp(t)],
+  [vortex, 'SHEAR m/s', t=>12+4*sin(t*2)],
+  [armature, 'SPINDLE °', t=>t*.64/TAU%1*360],
+  [atlas, 'CALDERA °', t=>t*.22/TAU%1*360],
+  [eye, 'APERTURE mV', t=>140*opening(t)],
+  [relay, 'CONTACT st', t=>1+floor(t*5)%12],
+  [cellular, 'COLONY gen', t=>floor(t*7)%128],
+  [sorting, 'RANK idx', t=>1+floor(t*12)%32],
+  [scatter, 'BEARING °', t=>t*.85/TAU%1*360],
+  [echoes, 'REFLECT ms', t=>100*gate(t)],
+  [compact, 'BUS %', t=>50+43*sin(t)]
+].map(([draw,title,sample])=>{
+  const split=title.lastIndexOf(' ');
+  return [draw,{name:title.slice(0,split),unit:title.slice(split+1),sample}];
+}));
+
+let ink,hot,primary,guide;
+function lettering(x,y,text,color=ink,alpha=.8,size=8) {
+  return;
+  setFillStyle(rgba(paper && color !== config.panelBg ? ink : color,paper ? 1 : alpha));
+  ctx.font=size+'px monospace';
+  ctx.fillText(text,snap(x),snap(y));
+}
+function telemetry(p,t,plate) {
+  const {x,y,w,h,seed}=p.face;
+  const {name,unit,sample}=channels.get(p.draw);
+  const top=y-p.header, big=p.header>=26;
+  const stepped=unit==='ln'||unit==='gen'||unit==='st'||unit==='idx'||unit==='ch'||unit==='bit';
+  const tick=stepped?t:floor(t*6)/6, value=sample(tick,p.face);
+  const data=stepped?String(value).padStart(2,'0'):value.toFixed(1);
+  const active=floor(t*.65)%6;
+  const stats=w>=205;
+  const chart=stats?169:70;
+  if (plate) {
+    lettering(x,top+7,name,ink,.84,big?9:8);
+    if (big) {
+      lettering(x+47,top+21,unit,ink,.7);
+      if(stats) {
+        for(let i=0;i<2;i++) {
+          block(x+65+49*i,top,1,22,ink,.18);
+          lettering(x+71+49*i,top+7,i?'HIGH':'LOW',ink,.7);
+        }
+      }
+      const count=floor((w-chart)/5);
+      for (let i=0;i<count;i++)
+        block(x+chart+i*5,top+20,1,i%4?2:4,ink,.44);
+      block(x,top+25,w,1,ink,.18);
+      if (w>=156) {
+        if(w-chart>=86) lettering(x+chart,top+7,'LAST 3s',ink,.63);
+        lettering(x+w-29,top+7,'R-'+String(seed%1000).padStart(3,'0'),hot);
+      }
+    } else if(w>=106) {
+      lettering(x+w-15,top+7,unit,ink,.64);
+      block(x,top+9,w,1,ink,.19);
+    }
+  } else if (big) {
+    lettering(x,top+22,data,ink,1,14);
+    const history=p.history??=new Float32Array(19);
+    let lo=value,hi=value;
+    for(let i=0;i<=18;i++) {
+      const v=history[i]=sample(tick-i/6,p.face);
+      lo=min(lo,v);
+      hi=max(hi,v);
+    }
+    if(stats) {
+      lettering(x+71,top+21,lo.toFixed(1),ink,.8,11);
+      lettering(x+120,top+21,hi.toFixed(1),ink,.88,11);
+    }
+    const range=max(.01,hi-lo);
+    ctx.beginPath();
+    for(let i=0;i<=18;i++) {
+      ctx.lineTo(x+w-2-(w-chart-3)*i/18,top+19-9*(history[i]-lo)/range);
+    }
+    setStrokeStyle(rgba(ink,.62));
+    ctx.stroke();
+    block(x+w-3,top+18-9*(value-lo)/range,3,3,hot);
+  } else {
+    lettering(x+w-(w>=106?20:0)-data.length*5,top+7,data,ink,1);
+  }
+  if (!p.footer) return;
+  const bottom=y+h+5, dx=floor(w*.56/6);
+  if(seed%3===1) {
+    const spacing=(w-38)/24;
+    if(plate) {
+      lettering(x,bottom+8,'WINDOW',ink,.78);
+      for(let i=0;i<24;i++) block(x+37+spacing*i,bottom+3,spacing-1,4,ink,.17);
+    } else {
+      const pos=floor(t*4)%24;
+      for(let i=0;i<=pos;i++) block(x+37+spacing*i,bottom+3,spacing-1,4,i===pos?hot:ink,.8);
+    }
+    return;
+  }
+  if (plate) {
+    for(let i=0;i<6;i++) {
+      block(x+i*dx,bottom,dx-2,10,ink,.11);
+      lettering(x+(i+.5)*dx-3,bottom+8,String(i+1),ink,.69);
+    }
+    lettering(x+6*dx+6,bottom+8,'REF',ink,.68);
+    block(x+6*dx+25,bottom+5,w-6*dx-25,1,ink,.34);
+  } else {
+    block(x+active*dx,bottom,dx-2,10,hot,.94);
+    lettering(x+(active+.5)*dx-3,bottom+8,String(active+1),config.panelBg,1);
+    const len=(w-6*dx-26)*(.5+.46*sin(t+seed));
+    block(x+6*dx+25,bottom+5,len,1,ink,.83);
+    block(x+6*dx+25+len,bottom+2,1,7,ink);
+  }
+}
+
+// A damped step between successive set points, with residual flutter.
+function needle(t) {
+  const i=floor(t/1.8), phase=t-i*1.8;
+  const next=.5+.37*sin(i*2.37), last=.5+.37*sin((i-1)*2.37);
+  return next+(last-next)*Math.exp(-5*phase)*(cos(7*phase)+.71*sin(7*phase))+.004*sin(t*31);
+}
+
+// Dial faces
+function gauge(face, t, plate) {
+  const {cx,cy,r}=face;
+  const bottom=cy+r-10;
+  const start = 2.3, range = TAU - 1.46;
+  if (plate) {
+    if (r>=47) {
+      for(let i=0;i<=4;i++) {
+        const a=start+range*i/4;
+        lettering(cx+(r-14)*cos(a)-5,cy+(r-14)*sin(a)+3,String(i*60),ink,.8);
+      }
+    }
+    if (r>=34) {
+      scaleTicks(cx,cy,r*.41,20,start,range);
+      ring(cx,cy,r*.68,primary,.35,start,start+range*.21,2);
+    }
+    if (r>=26) digits(face,cx-9,bottom,888,config.accentBright,.14);
+    scaleTicks(cx,cy,r,r > 32 ? 48 : 24,start,range);
+    ring(cx,cy,r-6,guide,.3,start,start+range);
+    ring(cx,cy,r-2,paper ? hot : primary,.75,start+range*.8,start+range,2);
+    return;
+  }
+  const value = needle(t);
+  const a = start + value*range;
+  ring(cx,cy,r*.5,primary,.65,start,a,2);
+  line(cx-3*cos(a),cy-3*sin(a),cx+(r-3)*cos(a),cy+(r-3)*sin(a),config.accentBright,1);
+  block(cx-1,cy-1,3,3,config.accentBright);
+  if (r>=26) digits(face,cx-9,bottom,round(needle(floor(t*6)/6)*240),config.accentBright,.9);
+}
+function radar({cx,cy,r,seed}, t, plate) {
+  const d=guide, a=primary, b=config.accentBright;
+  if (plate) {
+    for (let i=1;i<=3;i++) ring(cx,cy,r*i/3,d,i===3 ? .44:.2);
+    block(cx-r,cy,2*r,1,d,.25);
+    block(cx,cy-r,1,2*r,d,.25);
+    scaleTicks(cx,cy,r,r>34?48:24,0,TAU);
+    if (r>=30) for (let i=1;i<8;i+=2) {
+      const a=i*TAU/8;
+      line(cx,cy,cx+r*cos(a),cy+r*sin(a),d,.15);
+    }
+    return;
+  }
+  const sweep = t*1.45;
+  for (let i=0;i<4;i++) {
+    ctx.beginPath();
+    ctx.moveTo(cx,cy);
+    ctx.arc(cx,cy,r,sweep-(i+1)*.24,sweep-i*.24);
+    setFillStyle(rgba(a,.26-i*.06));
+    ctx.fill();
+  }
+  line(cx,cy,cx+cos(sweep)*r,cy+sin(sweep)*r,b,.95);
+  for (let i=0;i<6;i++) {
+    const angle = seed+i*2.4;
+    const turn=floor((sweep-angle)/TAU);
+    const distance = r*(.5+.29*sin(i*13+seed+turn*.61));
+    const x = cx+cos(angle)*distance, y = cy+sin(angle)*distance;
+    const age = ((sweep-angle)%TAU+TAU)%TAU;
+    block(x-1,y-1,2,2,b,1-age*.13);
+    if (age<.86 && r>=30) brackets(x-5,y-5,10,10,3,hot,.93-age);
+    if (age<1.5) ring(x,y,2+age*1.5,b,.9-age*.55);
+  }
+}
+function horizon({cx,cy,r}, t, plate) {
+  const d=guide, b=config.accentBright;
+  if (plate) {
+    scaleTicks(cx,cy,r,r>=32?32:16,Math.PI,Math.PI);
+    if (r>=26) scaleTicks(cx,cy,r,12,0,Math.PI);
+    ring(cx,cy,r,d,.5);
+    return;
+  }
+  const bank = .55*sin(.68*t), pitch = .22*sin(t)*r;
+  ctx.save();
+  ctx.translate(cx,cy);
+  ctx.rotate(bank);
+  const radius = r-5, angle = Math.asin(pitch/radius);
+  ctx.beginPath();
+  ctx.arc(0,0,radius,angle,Math.PI-angle);
+  setFillStyle(rgba(d,.23));
+  ctx.fill();
+  const span = radius*cos(angle);
+  line(-span,pitch,span,pitch,d,.9);
+  for (let i=-2;i<=2;i++) {
+    if (!i) continue;
+    const dx = radius*(i%2 ? .2:.34), y = pitch+i*radius*.26;
+    if(r>=44 && abs(i)===1) lettering(dx+3,y+2,i>0?'-5':'+5',ink,.8);
+    line(-dx,y,dx,y,d,.6);
+  }
+  restoreContext();
+  block(cx-r*.75,cy,r*.52,2,b);
+  block(cx+r*.23,cy,r*.52,2,b);
+  block(cx-1,cy-1,3,3,b);
+}
+function orbit({cx,cy,r,seed}, t, plate) {
+  if (plate) {
+    if (r>26) scaleTicks(cx,cy,r,32,0,TAU);
+    ring(cx,cy,4,config.accentBright,.9,0,TAU,2);
+    ring(cx,cy,r,guide,.2);
+  }
+  for (let i=0;i<3;i++) {
+    const a = seed + i*Math.PI/3, u = r*.92, v = r*(.28+i*.09);
+    if (plate) {
+      ctx.beginPath();
+      ctx.ellipse(cx,cy,u,v,a,0,TAU);
+      setStrokeStyle(rgba(guide,.48));
+      ctx.stroke();
+    } else {
+      const phase = t*(.75+i*.37)+i*2;
+      if (r>=26) {
+        ctx.beginPath();
+        ctx.ellipse(cx,cy,u,v,a,phase-.65,phase);
+        setStrokeStyle(rgba(primary,.65));
+        ctx.stroke();
+      }
+      const x = cx+u*cos(phase)*cos(a)-v*sin(phase)*sin(a);
+      const y = cy+u*cos(phase)*sin(a)+v*sin(phase)*cos(a);
+      if(!i) {
+        line(cx,cy,x,y,ink,.5);
+        if(r>=31) lettering(x+(x>cx?-20:5),y+(y>cy?-4:9),'IX',ink,1);
+      }
+      block(x-1.5,y-1.5,3,3,config.accentBright);
+      ring(x,y,3,primary,.58);
+    }
+  }
+}
+function rings({cx,cy,r},t,plate) {
+  if (plate && r>=23) scaleTicks(cx,cy,r*.31,12,0,TAU);
+  if (!plate) block(cx-1,cy-1,2,2,config.accentBright,.6+.38*sin(t*4));
+  for (let i=0;i<3;i++) {
+    const radius = r*(.92-i*.235);
+    if(plate && r>=28) scaleTicks(cx,cy,radius-r*.1,32,0,TAU);
+    const start = -Math.PI/2;
+    const color = i===1 ? guide : primary;
+    const end = start+TAU*(.53+.4*sin(t*(.4+i*.15)+i*2));
+    ring(cx,cy,radius,color,plate ? .14:.8,start,plate?start+TAU:end,max(2,r*.12));
+    if (!plate) block(cx+radius*cos(end)-1,cy+radius*sin(end)-1,2,2,config.accentBright);
+  }
+}
+function knobs({x,y,w,h},t,plate) {
+  const nx = max(1,floor(w/28)), ny = max(1,floor(h/28));
+  const radius = min(10,min(w/nx,h/ny)*.28);
+  for (let j=0;j<ny;j++) for (let i=0;i<nx;i++) {
+    const u=x+w*(i+.5)/nx, v=y+h*(j+.5)/ny;
+    if (plate) {
+      drawKnobBase(u,v,radius);
+      scaleTicks(u,v,radius+3,16,2.3,4.82);
+      ring(u,v,radius-2,primary,.48,-2.5,-.64);
+    }
+    else {
+      const a = -1.57+5*(needle(t+i*.64+j*2)-.5);
+      line(u,v,u+radius*cos(a),v+radius*sin(a),config.accentBright,.98);
+      block(u-1,v-1,2,2,primary,.83);
+    }
+  }
+}
+
+// Traces and fields
+function wave(u,t,seed) {
+  const phase=TAU*u*(1.5+seed%3)-t*2;
+  return .29*sin(phase)+.11*sin(phase*2.2+t*.6)+.05*cos(phase*4);
+}
+const impulse=a=>(.07+.36*Math.pow(.5+.5*cos(a),12))*(.73*sin(a*8)+.27*sin(a*13));
+const band=(i,t)=>.49+.26*sin(i*.38+t*1.4)+.13*sin(i*2-t*3)+.06*cos(i*3.3+t);
+const fader=(t,i)=>.5-.31*sin(t+i*.8)-.18*cos(t*1.7-i);
+const valve=(t,j)=>.5+.32*sin(t+j)+.13*cos(t*2.2-j);
+const meterLevel=(t,i)=>.56+.27*sin(t*2+i*.8)+.14*sin(t*4-i*2);
+
+function scope(p,t,plate) {
+  if (plate) return grid(p);
+  const {x,y,w,h,cy,seed,focus} = p;
+  const n = Math.ceil(w/2);
+  for (let j=2;j>=0;j--) {
+    ctx.beginPath();
+    for (let i=0;i<=n;i++) {
+      const u=i/n;
+      const signal=wave(u,t-j*.13,seed);
+      ctx.lineTo(x+u*w,cy+signal*h);
+    }
+    setStrokeStyle(rgba(j===2?guide:config.accentBright,j ? .37-.12*j:.76+focus*.24));
+    ctx.stroke();
+  }
+  const gate=(t*.24)%1;
+  const cursor=x+w*gate, v=cy+h*wave(gate,t,seed);
+  block(cursor,y,1,h,hot,.58);
+  ring(cursor,v,3,hot,1);
+}
+function vector(p,t,plate) {
+  if (plate) {
+    grid(p);
+    for(let i=1;i<=3;i++) ring(p.cx,p.cy,p.r*i/3,ink,.19);
+    return;
+  }
+  const {cx,cy,w,h,seed}=p;
+  for (let j=1;j>=0;j--) {
+    ctx.beginPath();
+    for (let i=0;i<=100;i++) {
+      const a=i*TAU/100;
+      ctx.lineTo(cx+w*.45*sin(a*(2+seed%2)+t*.6-j*.25),cy+h*.46*sin(a*(3+seed%2)));
+    }
+    setStrokeStyle(rgba(j?guide:primary,j ? .44:.94));
+    ctx.stroke();
+  }
+}
+function seismograph(p,t,plate) {
+  if (plate) {
+    grid(p,10);
+    if (p.h>=38) for (const k of [.22,.78]) {
+      block(p.x,p.y+p.h*k,6,1,primary,.75);
+      block(p.x+p.w-6,p.y+p.h*k,6,1,primary,.75);
+    }
+    return;
+  }
+  const {x,w,h,cy}=p;
+  const trace=new Path2D();
+  const event=((-t*2%TAU)+TAU)%TAU;
+  for(let a=event;a<10;a+=TAU) {
+    const u=x+w*a/10;
+    block(u,p.y,1,h,hot,.37);
+    block(u-2,p.y,4,2,hot);
+  }
+  for (let i=0;i<=w;i++) {
+    const a = i/w*10+t*2;
+    trace.lineTo(x+i,cy+h*impulse(a));
+  }
+  if (h>=38) {
+    ctx.translate(2,0);
+    setStrokeStyle(rgba(primary,.24));
+    ctx.stroke(trace);
+    ctx.translate(-2,0);
+  }
+  setStrokeStyle(rgba(config.accentBright,.85));
+  ctx.stroke(trace);
+}
+function mesh({x,y,w,h},t,plate) {
+  if (plate) {
+    grid({x,y,w,h},21);
+    for (let i=0;i<=8;i++) {
+      const u=x+i*w/8;
+      block(u,y,1,i%4?2:4,guide,.38);
+      block(u,y+h-2,1,2,guide,.38);
+    }
+    return;
+  }
+  const rows=min(15,max(5,floor(h/5))), cols=20;
+  const ribs=new Path2D();
+  for (let j=0;j<rows;j++) {
+    const z=j/(rows-1);
+    ctx.beginPath();
+    for (let i=0;i<=cols;i++) {
+      const u=i/cols;
+      const peak = Math.exp(-25*(u-.5-.21*sin(t+z))**2);
+      const px=x+w*(.5+(u-.5)*(.68+.32*z)), py=y+h*(.38+.6*z-peak*(.24+.12*cos(z*6-t)));
+      ctx.lineTo(px,py);
+      if(i%4===2) ribs.rect(px,py,1.5,1.5);
+    }
+    setStrokeStyle(rgba(j===0?guide:primary,.84-.48*z));
+    ctx.stroke();
+  }
+  setFillStyle(rgba(ink,.72));
+  ctx.fill(ribs);
+}
+// Keep peaks in signal time. A held crest releases at a constant rate.
+function meterClock(p,t,n) {
+  if (!p.peaks) {
+    p.peaks=new Float32Array(n);
+    p.release=new Float64Array(n);
+  }
+  p.drop=(t-(p.lastTime??t))*.34;
+  p.lastTime=t;
+}
+function peak(p,i,t,value) {
+  if (value>=p.peaks[i]) {
+    p.release[i]=t+.24;
+    p.peaks[i]=value;
+  } else if (t>p.release[i]) p.peaks[i]=max(value,p.peaks[i]-p.drop);
+  return p.peaks[i];
+}
+function spectrum(p,t,plate) {
+  const {x,y,w,h}=p;
+  const n=min(48,floor(w/4)), step=w/n;
+  if (plate) {
+    for (let i=0;i<n;i++) block(x+i*step,y,step-1,h,primary,.07);
+    for (let j=0;j<h;j+=8) block(x,y+j,w,1,guide,.17);
+    return;
+  }
+  meterClock(p,t,n);
+  ctx.beginPath();
+  setFillStyle(rgba(primary,.46));
+  for (let i=0;i<n;i++) {
+    const v=band(i,t);
+    const top=snap(y+h*(1-v));
+    ctx.fillRect(snap(x+i*step),top,snap(x+(i+1)*step)-snap(x+i*step)-1,y+h-top);
+    ctx.lineTo(x+(i+.5)*step,top);
+    peak(p,i,t,v);
+  }
+  setStrokeStyle(rgba(ink,.94));
+  ctx.stroke();
+  setFillStyle(rgba(hot,.87));
+  for (let i=0;i<n;i++)
+    ctx.fillRect(snap(x+i*step),snap(max(y,y+h*(1-p.peaks[i])-2)),snap(step-1),1);
+}
+function matrix({x,y,w,h},t,plate) {
+  t=floor(t*8)/8;
+  const nx=min(28,floor(w/4)), ny=min(18,floor(h/4));
+  if (plate && w>=92) {
+    for (let i=0;i<nx;i+=4) block(x+w*i/nx,y-2,3,1,config.accentBright,.56);
+  }
+  const dx=w/nx, dy=h/ny;
+  if(!plate) block(x+floor(t*8)%nx*dx,y,dx-1,h,hot,.22);
+  ctx.beginPath();
+  for (let i=0;i<nx;i++) {
+    const wave = sin(i*.49-t*1.7);
+    for (let j=0;j<ny;j++) {
+      if (plate || wave+cos(j*.65+t)+sin(.37*(i+j)+t)>.68)
+        ctx.rect(snap(x+i*dx),snap(y+j*dy),floor(dx*.7),floor(dy*.7));
+    }
+  }
+  setFillStyle(rgba(plate?guide:primary,plate ? .17:.81));
+  ctx.fill();
+}
+function scan(p,t,plate) {
+  const {x,y,w,h,seed}=p;
+  const ny=floor(h/5), step=h/ny;
+  if (plate) {
+    // Cache the data separately so scrolling does not move the glass.
+    const rows=p.rows=document.createElement('canvas');
+    rows.width=round(w*DPR);
+    rows.height=round(h*DPR);
+    const data=rows.getContext('2d');
+    data.scale(DPR,DPR);
+    srand(seed);
+    for (let j=0;j<ny;j++) {
+      for (let i=0;i<w-3;) {
+        const span=min(w-i,2+floor(rand()*10));
+        data.fillStyle=rgba(i===0?hot:ink,.1+.57*rand());
+        data.fillRect(i,snap(j*step),span,snap(step-2));
+        i+=span+2+floor(rand()*4);
+      }
+    }
+    return;
+  }
+  const shift=snap((floor(t*2)%ny)*step);
+  const cut=round(shift*DPR), rows=p.rows;
+  ctx.drawImage(rows,0,cut,rows.width,rows.height-cut,x,y,w,h-shift);
+  if (cut) ctx.drawImage(rows,0,0,rows.width,cut,x,y+h-shift,w,shift);
+  const v=y+floor(t*3)%ny*step;
+  block(x,v,w,step,guide,.19);
+  block(x,v,w,1,guide,.92);
+  block(x+w*(.48+.43*sin(t*.73)),y,1,h,config.accentBright,.5);
+}
+
+// Banks and linear scales
+function sliders({x,y,w,h},t,plate) {
+  const n=min(14,floor(w/13)), step=w/n;
+  for (let i=0;i<n;i++) {
+    const u=x+step*(i+.5);
+    if (plate) {
+      block(u,y,1,h,guide,.38);
+      for (let j=0;j<=h;j+=4) block(u-5,y+j,j%16?2:4,1,guide,.4);
+      block(u+2,y+h*.25,3,1,config.accentBright,.55);
+      block(u-4,y+h*.5,8,1,ink,.46);
+    } else {
+      const v=y+h*.5+(h-6)*(.5-fader(t,i));
+      block(u,v,2,y+h-v,primary,.68);
+      block(u-4,v-2,9,5,primary,.78);
+      block(u-3,v,7,1,ink);
+      block(u+3,y+3+(h-6)*(1-fader(t-.25,i)),2,1,hot);
+    }
+  }
+}
+function pressure({x,y,w,h},t,plate) {
+  const n=min(9,floor(h/8)), step=h/n;
+  for (let j=0;j<n;j++) {
+    const v=y+step*(j+.5), value=valve(t,j);
+    if (plate) {
+      block(x+w*.8,v-2,w*.2,4,guide,.18);
+      block(x,v-2,w,4,primary,.12);
+      for (let i=0;i<10;i++) block(x+w*i/10,v-3,1,6,guide,.32);
+    } else {
+      block(x,v-1,w*value,2,primary,.74);
+      block(x+w*value,v-3,2,6,ink);
+      block(x+w*valve(t-.48,j),v-2,1,4,hot,.94);
+    }
+  }
+}
+function vu(p,t,plate) {
+  const {x,y,w,h}=p;
+  const nx=min(10,floor(w/11)), ny=min(30,floor(h/5));
+  const dx=w/nx, dy=h/ny;
+  if (plate) {
+    for(let i=0;i<nx;i++) block(x+i*dx,y+h*.2,dx-2,1,hot,.68);
+  } else meterClock(p,t,nx);
+  ctx.beginPath();
+  for (let i=0;i<nx;i++) {
+    const level=meterLevel(t,i);
+    if (!plate) peak(p,i,t,level);
+    for (let j=0;j<(plate?ny:floor(level*ny));j++)
+      ctx.rect(snap(x+i*dx+1),snap(y+h-(j+1)*dy),floor(dx-3),floor(dy-1));
+  }
+  setFillStyle(rgba(primary,plate ? .14:.69));
+  ctx.fill();
+  if (!plate) for (let i=0;i<nx;i++)
+    block(x+i*dx+1,y+max(0,h*(1-p.peaks[i])-dy),dx-3,2,guide,.9);
+}
+function lamps({x,w,cy,h,seed},t,plate) {
+  const n=min(22,floor(w/8)), step=w/n, r=min(5,step*.34,h*.28);
+  if (plate && h>=22) {
+    block(x,cy-9,w,1,guide,.24);
+    block(x,cy+9,w,1,guide,.24);
+  }
+  for (let i=0;i<n;i++) {
+    const u=x+(i+.5)*step;
+    if (plate) {
+      ring(u,cy,r,guide,.55);
+      if (h>=38 && i%4===0) label(u-3,cy-11,(i/4).toString(16));
+    }
+    else {
+      const phase=floor(t*5)*.72;
+      const light=i===floor(t*5)%n ? 1 : seed%2 ? .5+.5*cos(i*.72-phase)
+        : .5+.5*sin(phase+(i%2)*Math.PI+i*.21);
+      block(u-r*.75,cy-r*.75,r*1.5,r*1.5,config.accentBright,.19+.81*light**2);
+      if (h>=30) block(u-1,cy+12,2,2,hot,.18+.64*light);
+      if(i===floor(t*5)%n) ring(u,cy,r,hot,1);
+    }
+  }
+}
+function tuner({x,y,w,h},t,plate) {
+  const n=max(10,floor(w/20)*5);
+  if (plate) {
+    for (let i=0;i<=n;i++) {
+      const u=x+w*i/n;
+      block(u,y,1,h*(i%5 ? .28:.54),guide,i%5 ? .4:.82);
+      if (h>=24 && i%5===0 && i>0 && i<n) label(u-5,y+h-1,String(round(40+60*i/n)));
+    }
+    block(x,y+h*.54,w,1,primary,.52);
+    if (h>38) {
+      for (let i=0;i<=n;i++) block(x+w*i/n,y+h*.6,1,i%5?2:5,primary,.72);
+    }
+  } else {
+    const u=x+w*(.05+.9*needle(t*.86));
+    const length=h>=24?h-9:h;
+    block(u-3,y,7,length,primary,.19);
+    block(u,y,1,length,config.accentBright);
+    block(u-2,y,5,3,config.accentBright);
+    if(h>=38) for(let i=1;i<6;i++) {
+      const v=y+h*.54;
+      block(x+i*w/6,v-3-2*sin(i*7+t),2,3+2*sin(i*7+t),ink,.7);
+    }
+  }
+}
+function ladder({x,y,w,h,cy},t,plate) {
+  if (plate) {
+    for (let j=0;j<=h;j+=4) {
+      const len=w*(j%16 ? .14:.3);
+      block(x,y+j,len,1,guide,.58);
+      block(x+w-len,y+j,len,1,guide,.58);
+    }
+    block(x,cy,w,1,primary,.38);
+    if (w>=124) for (let j=16;j<=h-5;j+=16) label(x+w*.3+1,y+j+2,String(j/16));
+    for (let j=4;j<h;j+=5) block(x+w/2,y+j,1,2,guide,.32);
+  } else {
+    const v=cy+(h-12)*.45*sin(t*.68);
+    block(x,v-4,w,9,primary,.23);
+    block(x,v,w*.22,1,config.accentBright);
+    block(x+w*.78,v,w*.22,1,config.accentBright);
+    block(x+w/2-9,v-4,18,9,config.panelBg);
+    block(x+w*.75,v-3,2,7,hot);
+    label(x+w/2-6,v+2,String(round(500+(cy-v)*2)).padStart(3,'0'),1);
+  }
+}
+function sequencer({x,y,w,h,seed},t,plate) {
+  const nx=min(16,floor(w/9)), ny=min(6,floor(h/9)), dx=w/nx, dy=h/ny;
+  const pos=t*5%nx;
+  if (plate) for (let i=0;i<nx;i++) block(x+i*dx,y-3,i%4?2:dx-2,1,guide,.64);
+  if (!plate) {
+    block(x+floor(pos)*dx,y,dx-2,h-2,hot,.28);
+    block(x+pos*dx,y,1,h-2,ink,.9);
+  }
+  for (let i=0;i<nx;i++) for (let j=0;j<ny;j++) {
+    const on=(i*(j+1)+seed+j)%7<2;
+    if (plate) {
+      block(x+i*dx,y+j*dy,dx-2,dy-2,on?primary:guide,on ? .53:.11);
+      if (on && min(dx,dy)>=12) block(x+i*dx+2,y+j*dy+2,dx-6,1,config.accentBright,.58);
+    }
+    else if (on && i===floor(pos)) block(x+i*dx,y+j*dy,dx-2,dy-2,paper ? hot : config.accentBright,1-(pos-i)*.5);
+  }
+}
+function network({x,y,w,h,seed},t,plate) {
+  const n=min(10,floor(w/14));
+  if (plate) grid({x,y,w,h},20);
+  let u=x+4, v=y+h*.5;
+  for (let i=1;i<=n;i++) {
+    const a=x+4+(w-8)*i/n, b=y+h*(.5+.36*sin(i*2.2+seed));
+    if (plate) {
+      line(u,v,a,b,guide,.55);
+      if(h>=45 && i%2===0) {
+        line(u,v,u,y+h*.84,ink,.3);
+        line(u,y+h*.84,a,y+h*.84,ink,.3);
+        block(u-1,y+h*.84-1,3,3,ink,.69);
+      }
+      ring(u,v,3,primary,.92);
+      if (h>48 && i%3===1) {
+        ring(u,v,5,primary,.46);
+        block(u,v+7,1,max(1,y+h-v-7),guide,.23);
+      }
+      if (i===n) ring(a,b,3,primary,.92);
+    } else {
+      const k=(t*.75+(i-1)*.31)%1;
+      if (h>=50 && k<.24) ring(u,v,3+4*k,config.accentBright,.8-k*3);
+      block(u+(a-u)*k-1,v+(b-v)*k-1,3,3,config.accentBright,.92);
+    }
+    u=a; v=b;
+  }
+}
+
+// Periodic textures carry data history without redrawing thousands of bins.
+// The period is doubled so a scrolling viewport is one contiguous blit.
+function raster(p,cols,rows,paint) {
+  const tile=p.tile=document.createElement('canvas');
+  tile.width=cols;
+  tile.height=rows*2;
+  const brush=tile.getContext('2d');
+  paint(brush);
+  brush.drawImage(tile,0,0,cols,rows,0,rows,cols,rows);
+}
+function chirp(t) {
+  return .48+.23*sin(t*TAU/8)+.11*cos(t*TAU/2);
+}
+function waterfall(p,t,plate) {
+  const {x,y,w,h,seed}=p;
+  if (plate) {
+    srand(seed);
+    raster(p,96,128,c=>{
+      for(let j=0;j<128;j++) {
+        const f=chirp(-j/16), power=.54+.46*rand();
+        for(let i=0;i<96;i++) {
+          const u=i/96;
+          const strength=Math.exp(-420*(u-f)**2)+.5*Math.exp(-160*(u-f*.41)**2)
+            +.31*Math.exp(-900*(u-.82)**2);
+          c.fillStyle=rgba(ink,power*(.13*rand()+strength*(.48+.56*rand())));
+          c.fillRect(i,j,1,1);
+        }
+      }
+    });
+    return;
+  }
+  const inset=h>=55?h*.27:0;
+  ctx.drawImage(p.tile,0,128-floor(t*16)%128,96,128,x,y+inset,w,h-inset);
+  const u=x+w*chirp(t);
+  // The top row and the live spectrum share the same instantaneous ridge.
+  if(h>=55) {
+    block(x,y,w,h*.27,config.panelBg,.89);
+    ctx.beginPath();
+    const f=chirp(t);
+    for(let j=0;j<=64;j++) {
+      const k=j/64;
+      const energy=Math.exp(-420*(k-f)**2)+.5*Math.exp(-160*(k-f*.41)**2)+.31*Math.exp(-900*(k-.82)**2);
+      ctx.lineTo(x+w*k,y+h*(.225-.16*energy-.034*cos(j*7+t*17)));
+    }
+    setStrokeStyle(rgba(ink,.85));
+    ctx.stroke();
+  }
+  block(u,y,1,h,hot,.77);
+  block(u-2,y,5,3,hot);
+  for(let i=1;i<6;i++) block(x+w*i/6,y+h-5,1,5,ink,.65);
+}
+
+// Advect a ribbon past alternating vortices. Adjacent contours share
+// the displacement field. Local rotation winds each contour into a curl.
+function vortex(p,t,plate) {
+  if(plate) return grid(p,26);
+  const {x,w,h,cy}=p;
+  const n=min(112,round(w*.66)), lanes=h<60?7:13;
+  const drift=t*.92-.22*cos(t*2), span=.32;
+  ctx.lineWidth=.8;
+  for(let j=0;j<lanes;j++) {
+    ctx.beginPath();
+    const v=(j/(lanes-1)-.5)*.76;
+    for(let i=0;i<=n;i++) {
+      const u=i/n, phase=u/span-drift;
+      const id=round(phase), sign=id%2?-1:1;
+      const dx=phase-id, dy=v-sign*.09;
+      const gain=min(1,u*4,(1-u)*4);
+      const angle=sign*5.1*gain*Math.exp(-22*(dx*dx+dy*dy));
+      const a=cos(angle), b=sin(angle);
+      ctx.lineTo(x+w*clamp(u+span*(dx*(a-1)-dy*b),0,1),cy+h*clamp(v+dy*(a-1)+dx*b,-.48,.48));
+    }
+    setStrokeStyle(rgba(j===(lanes>>1)?hot:ink,j%2?.4:.8));
+    ctx.stroke();
+  }
+  ctx.lineWidth=1;
+  for(let i=0;i<4;i++) {
+    const k=i-floor(drift);
+    const u=(drift+k)*span;
+    if(u>.03 && u<.97) ring(x+w*u,cy+h*(k%2?-.09:.09),2,hot,.86);
+  }
+}
+
+function armature(p,t,plate) {
+  const {cx,cy,r,w,x,y,h}=p;
+  if(plate) {
+    brackets(x,y,w,h,5,ink,.54);
+    ring(cx,cy,r*.95,ink,.22);
+    // Sample the surface once. Only its orientation changes on the live pass.
+    const n=r>40?16:12;
+    p.cage=[[],[],[]];
+    for(let k=0;k<3;k++) {
+      const rows=k===0?6:k===1?n:1, cols=k===1?8:n*2;
+      const points=p.cage[k];
+      for(let j=0;j<rows;j++) for(let i=0;i<=cols;i++) {
+        const u=TAU*(k===1?j/rows:i/cols), v=TAU*(k===1?i/cols:j/rows);
+        const d=r*(.62+.2*cos(v)+.08*cos(3*u));
+        points.push([d*cos(u),d*sin(u),r*(.2*sin(v)+.19*sin(3*u)),i]);
+      }
+    }
+    return;
+  }
+  const a=t*.64, tilt=.47+.36*sin(t*.72);
+  const c=cos(a), s=sin(a), ct=cos(tilt), st=sin(tilt);
+  for(let k=0;k<3;k++) {
+    ctx.beginPath();
+    for(const [X,Y,Z,i] of p.cage[k]) {
+      const px=cx+X*c-Y*s, py=cy+(X*s+Y*c)*st+Z*ct;
+      if(i) ctx.lineTo(px,py); else ctx.moveTo(px,py);
+    }
+    setStrokeStyle(rgba(k===2?hot:ink,k===2?.92:k?.31:.49));
+    ctx.stroke();
+  }
+}
+
+// Orthographic relief. Cache a seamless cylindrical albedo map, then
+// sample the visible hemisphere and project survey points with it.
+function atlas(p,t,plate) {
+  const {cx,cy,r,seed}=p;
+  const radius=r*.91;
+  if(plate) {
+    srand(seed);
+    raster(p,128,256,c=>{
+      for(let i=0;i<128;i++) for(let j=0;j<256;j++) {
+        const a=j*TAU/256;
+        const tone=.34+.09*sin(4*a+i*.14)+.09*cos(7*a+sin(i*.08)*4)+.12*rand();
+        c.fillStyle=rgba(ink,tone);
+        c.fillRect(i,j,1,1);
+      }
+      for(let i=0;i<230;i++) {
+        const u=rand()*128,v=rand()*256,d=1+rand()**5*10;
+        for(const j of [v,v-256,v+256]) {
+          if(j<-12||j>268) continue;
+          c.beginPath();
+          c.arc(u,j,d,0,TAU);
+          c.fillStyle=rgba(config.panelBg,.58);
+          c.fill();
+          c.beginPath();
+          c.arc(u,j,d,2.4,5.4);
+          c.strokeStyle=rgba(ink,.58);
+          c.stroke();
+        }
+      }
+    });
+    p.shade=ctx.createRadialGradient(cx-radius*.32,cy-radius*.3,1,cx,cy,radius);
+    p.shade.addColorStop(0,rgba(config.panelBg,0));
+    p.shade.addColorStop(.68,rgba(config.panelBg,.23));
+    p.shade.addColorStop(1,rgba(config.panelBg,.91));
+    scaleTicks(cx,cy,r,40,0,TAU);
+    return;
+  }
+  const a=t*.22;
+  ctx.save();
+  ctx.translate(snap(cx),snap(cy));
+  ctx.rotate(-Math.PI/2);
+  ctx.beginPath();
+  ctx.arc(0,0,radius,0,TAU);
+  ctx.clip();
+  const start=(a/TAU*256+192)%256;
+  const slices=r>45?24:14;
+  for(let i=0;i<slices;i++) {
+    const v=snap(-cos(i*Math.PI/slices)*radius);
+    const end=snap(-cos((i+1)*Math.PI/slices)*radius);
+    if(end>v) ctx.drawImage(p.tile,0,start+i*128/slices,128,128/slices,-radius,v,2*radius,end-v);
+  }
+  restoreContext();
+  ctx.beginPath();
+  ctx.arc(cx,cy,radius,0,TAU);
+  setFillStyle(p.shade);
+  ctx.fill();
+  ring(cx,cy,radius,ink,.55);
+  for(let i=0;i<8;i++) {
+    const phase=i*TAU/8-a;
+    if(cos(phase)<0) continue;
+    const lat=.72*sin(i*2.4);
+    const u=cx+radius*sin(phase)*cos(lat), v=cy+radius*sin(lat);
+    ring(u,v,i%2?2:3,i%2?ink:hot,.98);
+    if(r>36 && i%4===0) lettering(u+(u>cx?-17:5),v+2,'P'+i,hot,1);
+  }
+}
+
+const opening=t=>.61+.19*cos(t*1.4);
+function eye(p,t,plate) {
+  if(plate) return grid(p,22);
+  const {x,w,h,cy}=p;
+  const aperture=opening(t);
+  for(let k=0;k<2;k++) {
+    ctx.beginPath();
+    for(let j=0;j<(k?2:9);j++) {
+      const jitter=(k?.06:.33)*sin(j*4.7+t*2);
+      for(let i=0;i<=36;i++) {
+        const u=i/36, f=TAU*u+jitter;
+        const level=j%6<4?cos(f):1;
+        const signal=Math.tanh(level*(1+aperture))*(j%2?1:-1)+.09*sin(f*3+j+t);
+        const v=cy+h*signal*aperture*.52;
+        if(i) ctx.lineTo(x+w*u,v); else ctx.moveTo(x,v);
+      }
+    }
+    setStrokeStyle(rgba(ink,k?.78:.29));
+    ctx.stroke();
+  }
+  const d=h*.4*aperture;
+  block(p.cx,cy-d,1,2*d,hot);
+  for(const v of [cy-d,cy+d]) block(p.cx-3,v,7,1,hot);
+}
+
+function relay({x,y,w,h,seed},t,plate) {
+  const rows=min(7,floor(h/11)), dy=h/rows;
+  const dx=(w-18)/6, step=floor(t*5)%12;
+  for(let j=0;j<rows;j++) {
+    const v=y+dy*(j+.5), live=(step+seed+j*5)%12<4;
+    if(plate) {
+      block(x,v,w-10,1,ink,.28);
+      ring(x+w-6,v,3,ink,.67);
+      if(j%2===0) {
+        const u=x+dx*2;
+        block(u,v,1,4,ink,.56);
+        block(u,v+4,2*dx,1,ink,.56);
+        block(u+2*dx,v,1,4,ink,.56);
+      }
+    } else if(live) {
+      block(x,v,w-10,1,ink,.94);
+      block(x+w-8,v-2,4,4,hot);
+    }
+    for(let i=0;i<6;i++) {
+      const u=x+dx*(i+.5);
+      if((seed+i*7+j*3)%5===0) continue;
+      if(plate) {
+        block(u-2,v-3,1,7,ink,.76);
+        block(u+2,v-3,1,7,ink,.76);
+        if((seed+j+i)%3===0) line(u-4,v+3,u+4,v-3,ink,.7);
+      } else if((step+i*3+j)%5<2) block(u-1,v-2,3,5,live?hot:ink,.83);
+    }
+  }
+  if(!plate) block(x+(step+.5)*dx/2,y,1,h,hot,.62);
+}
+
+function cellular(p,t,plate) {
+  if(plate) {
+    raster(p,96,128,c=>{
+      const cells=new Uint8Array(80);
+      for(let j=0;j<128;j++) {
+        if(j%32===0) {
+          cells.fill(0);
+          cells[20+j%64/2]=1;
+          cells[60-j%64/2]=1;
+        }
+        const prev=cells.slice();
+        let total=0;
+        for(let i=0;i<80;i++) {
+          if(cells[i]) {
+            total++;
+            c.fillStyle=rgba(ink,.4+.47*(j%4)/3);
+            c.fillRect(i,j,1,1);
+          }
+          const left=prev[(i+79)%80], right=prev[(i+1)%80];
+          cells[i]=j%64<32 ? left^right : left^(prev[i]|right);
+        }
+        c.fillStyle=rgba(ink,.7);
+        c.fillRect(82,j,round(total*.23),1);
+      }
+    });
+    return;
+  }
+  const {x,y,w,h}=p;
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(p.tile,0,floor(t*7)%128,96,40,x,y,w,h);
+  ctx.imageSmoothingEnabled=true;
+  block(x+w*81/96,y,1,h,ink,.36);
+  block(x,y+h*.72,w,1,hot);
+  block(x+floor(t*3)%20*w/20,y,1,h,hot,.69);
+}
+
+function sorting(p,t,plate) {
+  const {x,y,w,h,seed}=p;
+  if(plate) {
+    srand(seed);
+    const items=Array.from({length:32},(_,i)=>i+1);
+    for(let i=31;i>0;i--) {
+      const k=floor(rand()*(i+1));
+      [items[k],items[i]]=[items[i],items[k]];
+    }
+    p.steps=[];
+    for(let i=0;i<32;i++) {
+      const k=items.indexOf(i+1);
+      [items[k],items[i]]=[items[i],items[k]];
+      p.steps.push(items.slice());
+    }
+    return grid(p,24);
+  }
+  const step=floor(t*12)%32, dx=w/32;
+  for(let i=0;i<32;i++) {
+    const a=p.steps[step][i]/32*(h-5);
+    block(x+i*dx,y+h-a,dx*.66,a,i===step?hot:ink,i<step?.72:.34);
+    block(x+i*dx,y+h-a-2,dx*.66,1,ink,.94);
+  }
+  block(x+dx*step,y,dx,2,hot);
+}
+
+function scatter({cx,cy,r,seed},t,plate) {
+  if(plate) {
+    scaleTicks(cx,cy,r,48,0,TAU);
+    for(let j=1;j<=4;j++) ring(cx,cy,r*j/4,ink,.22);
+    for(let i=0;i<8;i++) line(cx,cy,cx+r*cos(i*TAU/8),cy+r*sin(i*TAU/8),ink,.2);
+    return;
+  }
+  const a=t*.85;
+  ctx.beginPath();
+  for(let i=0;i<96;i++) {
+    const b=a+.26*sin(i*seed+t)-.007*i+(i%2)*Math.PI;
+    const d=r*(.46+.26*cos(i*17+t)+.14*sin(i*1.4));
+    ctx.rect(cx+cos(b)*d,cy+sin(b)*d,1.3,1.3);
+  }
+  setFillStyle(rgba(ink,.74));
+  ctx.fill();
+  line(cx,cy,cx+r*cos(a),cy+r*sin(a),hot,.9);
+  ring(cx+.68*r*cos(a),cy+.68*r*sin(a),3,hot,1);
+}
+
+const gate=t=>.26+.12*sin(t*.74);
+function echoes(p,t,plate) {
+  if(plate) return grid(p,22);
+  const {x,y,w,h,cy}=p;
+  const n=min(112,floor(w/2.3)), dx=w/n, pos=gate(t);
+  for(let i=0;i<n;i++) {
+    const u=i/n, a=u*6+t*2;
+    const env=.13+.33*Math.exp(-2.8*(a%1))*(.72+.28*sin(a*2));
+    const d=h*env*(.9+.1*cos(13*a));
+    block(x+i*dx,cy-d,dx*.68,2*d,ink,u<pos?.93:.41);
+  }
+  const u=x+w*pos;
+  block(u,y,1,h,hot);
+  for(let i=0;i<4;i++) block(u-3+i,y+i,7-i*2,1,hot);
+}
+
+// Width and height include the bezel. Restrict faces to suitable aspects.
+const instruments = [
+  [gauge,48,46,.72,1.68], [radar,48,48,.75,1.65],
+  [orbit,54,50,.74,1.6], [horizon,52,50,.75,1.6],
+  [rings,42,42,.72,1.54], [knobs,60,36,.55,3],
+  [scope,62,38,1.2,5], [seismograph,72,34,1.5,6],
+  [vector,50,46,.75,1.84], [mesh,68,46,1.1,3],
+  [spectrum,52,34,1,4], [matrix,40,32,.5,3],
+  [scan,52,36,.75,3], [sliders,52,42,.65,2.5],
+  [pressure,60,32,1.5,6], [vu,36,42,.4,1.75],
+  [lamps,48,18,2.75,12], [tuner,64,30,1.8,7],
+  [ladder,42,54,.32,.87], [sequencer,66,38,1.2,3],
+  [waterfall,94,62,1.1,3.6], [vortex,114,66,1.26,3.4],
+  [armature,82,80,.72,1.68], [atlas,88,86,.72,1.7],
+  [eye,86,52,1.1,3], [relay,106,66,1.25,3],
+  [cellular,88,58,.8,2.6], [sorting,99,56,1.12,3],
+  [scatter,68,66,.68,1.6], [echoes,91,44,1.5,4.5],
+  [network,78,44,1.25,3],
+].map(([draw,width,height,lo,hi])=>({draw,width,height,lo,hi}));
+
+function makePanel(x,y,w,h,draw,seed) {
+  const pad = min(9, floor(min(w,h)/3), max(5, floor(min(w,h)*.085)));
+  // Local change: no reading strips, so each shape fills its whole panel.
+  const header = 0, footer = 0;
+  const face = {x:x+pad,y:y+pad+header,w:w-pad*2,h:h-pad*2-header-footer,
+    cx:x+w/2,cy:y+(h+header-footer)/2,r:min(w,h-header-footer)/2-pad,seed,focus:0};
+  return {x,y,w,h,draw,face,header,footer,clock:seed%317+seed%97/97,
+    rate:.84+seed%37*.009,energy:0,burst:0,ping:-Infinity,echo:-Infinity};
+}
+
+let gutter;
+function generatePanelLayout(revealOptions = {}) {
+  const panels = [], revealOrder = [];
+  const {revealStartAt,revealDurationMs,revealStepMs,maxRevealTotalMs} = revealOptions;
+  const density = clamp(config.greeblingDensity,.35,2.5);
+  gutter = min(max(2,round(config.panelSpacing/density)),floor(W/12),floor(H/10));
+  srand(clamp(round(config.seed),1,9999));
+  // Distribute the entire integer extent, including interior gutters.
+  function tracks(size,target,minimum) {
+    const span=size-gutter;
+    const count=max(1,min(round(span/(target+gutter)),floor(span/(minimum+gutter))));
+    const ends=[gutter];
+    for (let i=1;i<count;i++) {
+      const slack=span/count-minimum-gutter;
+      ends.push(gutter+round(i*span/count+(rand()-.5)*slack*.92));
+    }
+    ends.push(size);
+    return ends;
+  }
+  const recent = new Map(), featured = new Set();
+  // Large walls spend their additional pixels on legibility and richer faces.
+  const pitch=clamp(Math.sqrt(W*H/4900000),1,1.18)/density;
+  const rows=tracks(H,72*pitch,32);
+  const occupants=rows.map(()=>[]);
+  for (let j=0;j<rows.length-1;) {
+    const depth=min(2+floor(rand()*2),rows.length-1-j);
+    const cols=tracks(W,(94+rand()*20)*pitch,46);
+    const busy=new Array(cols.length).fill(0);
+    for (let k=0;k<depth;k++) for (let i=0;i<cols.length-1;i++) {
+      if (busy[i]>k) continue;
+      const hero = rand()<config.heroPanels && k+1<depth;
+      const tall = hero || (k+1<depth && rand()<.12);
+      const wide = i+2<cols.length && busy[i+1]<=k && (hero || (rand()<.09 && !tall));
+      const end=k+1+Number(tall);
+      busy[i]=end;
+      if (wide) busy[i+1]=end;
+      const x=cols[i], y=rows[j+k];
+      const w=cols[i+1+Number(wide)]-x-gutter, h=rows[j+end]-y-gutter;
+      // Rows can change column tracks. Include spanning panels on either
+      // side, and corner contacts when either panel is a hero.
+      const neighbours=new Set();
+      const row=j+k;
+      for (let r=max(0,row-1);r<=row;r++) {
+        for (const other of occupants[r]) {
+          const overlap=min(x+w,other.x+other.w)-max(x,other.x);
+          if (overlap>=-gutter && (overlap>0 || r===row || hero || other.hero)) {
+            neighbours.add(other.draw);
+          }
+        }
+      }
+      // Give large panels first choice of a previously unseen complex plot.
+      let draw=null, bestAllowed=-Infinity;
+      for (const item of instruments) {
+        if (w<item.width || h<item.height || w/h<item.lo || w/h>item.hi) continue;
+        const age=panels.length-(recent.get(item.draw)??-31);
+        const bonus=hero && !featured.has(item.draw) && item.width>=82 ? 24:0;
+        const score=min(age,31)+rand()*15+bonus;
+        if (score>bestAllowed && !neighbours.has(item.draw)) {
+          draw=item.draw;
+          bestAllowed=score;
+        }
+      }
+      if (!draw) draw=compact;
+      recent.set(draw,panels.length);
+      if(hero) featured.add(draw);
+      revealOrder.push(panels.length);
+      const panel=makePanel(x,y,w,h,draw,1+floor(rand()*99999));
+      // Short horizontal runs share a clock. No extra layout RNG draws.
+      const prev=panels[panels.length-1];
+      if (prev && prev.y===y && prev.x+prev.w+gutter===x && prev.h>=30 &&
+          h>=30 && gutter>=3 && prev.hop<3) {
+        panel.hop=prev.hop+1;
+        panel.bus=prev.bus;
+      } else {
+        panel.hop=0;
+        panel.bus=panel.face.seed;
+      }
+      panel.hero=hero;
+      panel.scanPosition=(x+w/2+y+h/2)/(W+H);
+      for (let r=row;r<j+end;r++) occupants[r].push(panel);
+      panels.push(panel);
+    }
+    j+=depth;
+  }
+  for (let i = revealOrder.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    const temp = revealOrder[i];
+    revealOrder[i] = revealOrder[j];
+    revealOrder[j] = temp;
+  }
+
+  const maxStaggerSpan = Math.max(0, maxRevealTotalMs - revealDurationMs);
+  const effectiveRevealStepMs = revealOrder.length > 1
+    ? Math.min(revealStepMs, maxStaggerSpan / (revealOrder.length - 1))
+    : 0;
+
+  revealOrder.forEach((panelIndex, orderIndex) => {
+    panels[panelIndex].revealAt = revealStartAt + orderIndex * effectiveRevealStepMs;
+    panels[panelIndex].revealDuration = revealDurationMs;
+  });
+
+  return panels;
+}
+
+function compact({cx,cy,w,h},t,plate) {
+  if (w<=0 || h<=0) return;
+  const n=max(1,floor(h/6));
+  for (let i=0;i<n;i++) {
+    const v=floor(cy)+(i-(n-1)/2)*6;
+    block(cx-w*.5,v,plate?w:w*(.5+.43*sin(t+i*.6)),min(2,h),
+      plate?guide:primary,plate ? .2:.74);
+  }
+}
+
+function drawTrim(t) {
+  if (gutter>=5) {
+    const step=max(4,round(4/config.greeblingDensity));
+    if (W>=20 && H>=20) {
+      const u=(W-9)*(.5+.5*sin(t*.00065)), v=(H-9)*(.5+.5*cos(t*.00081));
+      block(u,1,8,1,config.accentBright,.82);
+      block(W-8-u,H-2,8,1,config.accentBright,.82);
+      block(1,v,1,8,config.accentBright,.82);
+      block(W-2,H-8-v,1,8,config.accentBright,.82);
+    }
+    drawTicksH(0,0,W-1,step,t);
+    drawTicksH(0,H-4,W-1,step,t+100);
+    drawTicksV(0,0,H-1,step,t+200);
+    drawTicksV(W-4,0,H-1,step,t+300);
+  }
+  if (gutter<3 || !config.floatingDensity) return;
+  for (let i=0;i<panelLayout.length;i++) {
+    const {x,y,w,h}=panelLayout[i];
+    if (x>gutter && i%5<config.floatingDensity && h>=20) {
+      const v=y+floor(h*.5);
+      block(x-gutter,v,gutter,1,guide,.38+.24*sin(t*.002+i));
+      const q=(t*.0007+i*.37)%1;
+      block(x-gutter+(gutter-2)*q,v-1,2,3,config.accentBright,.26+.64*sin(q*Math.PI));
+    }
+    if (y===gutter || w<24 || i%7>=config.floatingDensity*2) continue;
+    const v=y-floor(gutter/2)-1;
+    const u=x+floor((w-20)*(.5+.48*sin(i*23)));
+    for (let j=0;j<5;j++)
+      block(u+j*4,v,2,1,j===0?guide:config.accentBright,.29+.26*sin(t*.003-j+i));
+  }
+}
+
+function prepareStaticLayers() {
+  const key = [W,H,DPR,!!config.floatingDensity,config.colorPreset,config.glowIntensity,...colorKeys.map(k=>config[k])].join('|');
+  if (staticKey===key) return false;
+  rgbaCache.clear(); // Opacity now depends on the active palette and colour role.
+  // Paper uses black for both signal and scale, reserving red for active marks.
+  paper=config.colorPreset==='Ink and Paper';
+  primary=paper ? config.textColor : config.accentColor;
+  guide=paper ? config.textColor : config.accentDim;
+  ink=paper || config.colorPreset==='Signal Red' || config.colorPreset==='Lamp Amber' || config.colorPreset==='Phosphor'
+    ? config.textColor : '#'+hexToRgb(primary).map((c,i)=>
+    round(90+.4*c+.24*hexToRgb(config.accentBright)[i]).toString(16).padStart(2,'0')).join('');
+  hot=paper ? config.accentColor : guide;
+  const mainContext=ctx;
+  borderLayer.width=displayCanvas.width;
+  borderLayer.height=displayCanvas.height;
+  ctx=borderLayer.getContext('2d',{alpha:false});
+  resetStyles();
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  setFillStyle(config.bgColor);
+  ctx.fillRect(0,0,W,H);
+  for (const p of panelLayout) {
+    if (p.w<10 || p.h<10) continue;
+    drawPanelBorder(p.x,p.y,p.w,p.h);
+    glass(p);
+    if (p.hop && config.floatingDensity) {
+      block(p.x-gutter,p.y+14,gutter,1,guide,.38);
+      block(p.x-1,p.y+13,2,3,primary,.55);
+    }
+    if (p.header) telemetry(p,0,true);
+    if (dials.has(p.draw)) dialTrim(p.face,0,true);
+    p.draw(p.face,0,true);
+  }
+  // Composite the glow once, underneath the live signals.
+  drawPanelGlow();
+  ctx=mainContext;
+  resetStyles();
+  staticKey=key;
+  return true;
+}
+
+// Reduce backing resolution only after sustained pressure; never change CSS layout.
+const scaleSteps = [1, 1.25, 1.5, 2].filter(scale => scale <= MAX_DPR);
+if (!scaleSteps.includes(DPR)) scaleSteps.push(DPR);
+let frameAverage = 16, pressureMs = 0, headroomMs = 0, lastFrameAt = 0, lastScaleAt = 0;
+let animationFrame = 0, canvasVisible = true;
+function updateQuality(now) {
+  const elapsed = lastFrameAt ? now - lastFrameAt : 16;
+  lastFrameAt = now;
+  if (elapsed > 250) return;
+  frameAverage += (elapsed - frameAverage) * 0.08;
+  pressureMs = frameAverage > 18 ? pressureMs + elapsed : 0;
+  headroomMs = frameAverage < 12 ? headroomMs + elapsed : 0;
+  const index = scaleSteps.indexOf(DPR);
+  let nextScale = DPR;
+  if (pressureMs > 1000 && index > 0) nextScale = scaleSteps[index - 1];
+  else if (headroomMs > 10000 && index+1 < scaleSteps.length && W*H*scaleSteps[index+1]**2 <= 12000000) nextScale = scaleSteps[index + 1];
+  if (nextScale !== DPR && now - lastScaleAt > 1000) {
+    DPR = nextScale;
+    displayCanvas.width = Math.max(1, Math.round(W * DPR));
+    displayCanvas.height = Math.max(1, Math.round(H * DPR));
+    resetStyles();
+    staticKey = '';
+    lastScaleAt = now;
+    pressureMs = headroomMs = 0;
+    frameAverage = 16;
+  }
+}
+function queueFrame() {
+  if (!animationFrame && !document.hidden && canvasVisible) animationFrame = requestAnimationFrame(animate);
+}
+function syncAnimation() {
+  if (document.hidden || !canvasVisible) {
+    cancelAnimationFrame(animationFrame);
+    animationFrame = 0;
+  } else {
+    previous = 0;
+    lastFrameAt = 0;
+    pressureMs = headroomMs = 0;
+    queueFrame();
+  }
+}
+document.addEventListener('visibilitychange', syncAnimation);
+new IntersectionObserver(entries => {
+  canvasVisible = entries[0].isIntersecting;
+  syncAnimation();
+}).observe(displayCanvas);
+
+// Pointer coordinates stay in layout pixels even during a debounced resize.
+// Use the browser's click gesture so a touch scroll never fires a calibration.
+let pointer = null;
+function locate(event) {
+  const box = displayCanvas.getBoundingClientRect();
+  if (!box.width || !box.height) return null;
+  return {x:(event.clientX-box.left)*W/box.width,y:(event.clientY-box.top)*H/box.height};
+}
+function pauseScan() { scanStart = performance.now()+4000; }
+function track(event) {
+  pauseScan();
+  if (event.isPrimary && hasValidViewportSize()) pointer = locate(event);
+}
+function release() { pointer = null; pauseScan(); }
+displayCanvas.addEventListener('pointermove',track,{passive:true});
+displayCanvas.addEventListener('pointerdown',track,{passive:true});
+displayCanvas.addEventListener('pointerup',event=>{
+  pauseScan();
+  if (event.pointerType==='touch') pointer=null;
+},{passive:true});
+displayCanvas.addEventListener('pointerleave',release);
+displayCanvas.addEventListener('pointercancel',release);
+window.addEventListener('blur',release);
+
+function contains(p,{x,y}) {
+  return x>=p.x && x<p.x+p.w && y>=p.y && y<p.y+p.h;
+}
+displayCanvas.addEventListener('click',event=>{
+  if (config.interaction==='Off') return;
+  const point = locate(event);
+  if (!point) return;
+  const hit = panelLayout.find(p=>contains(p,point));
+  if (!hit) return;
+  const now = performance.now();
+  hit.ping = now;
+  if (reduced.matches) return;
+  for (const p of panelLayout) {
+    const distance = Math.hypot(p.face.cx-hit.face.cx,p.face.cy-hit.face.cy);
+    if (p!==hit && distance<245) {
+      p.echo = now+distance*1.5;
+      p.amplitude = 1-distance/245;
+    }
+  }
+},{passive:true});
+
+const scanRadius = .12;
+function react(p,now,dt,strength,scanFront) {
+  const {x,y,w,h,face} = p;
+  const distance = (p.scanPosition-scanFront)/scanRadius;
+  const scanning = distance>-1 && distance<1;
+  if (!scanning && !pointer && now-p.ping>900 && now-p.echo>480 && p.energy<.001 && face.focus<.001) return;
+  const over = pointer && strength && contains(p,pointer);
+  let target=scanning ? .52*(1-distance*distance)**2 : 0;
+  if (pointer && strength) {
+    const dx=max(x-pointer.x,0,pointer.x-x-w);
+    const dy=max(y-pointer.y,0,pointer.y-y-h);
+    target=max(target,strength*max(0,1-(dx*dx+dy*dy)/30000)**2);
+  }
+  const age = (now-p.ping)/900;
+  const echo = (now-p.echo)/480;
+  const pulse = age<1 ? strength*sin(age*Math.PI) : 0;
+  if (echo>0 && echo<1) target+=strength*sin(echo*Math.PI)*p.amplitude;
+  const blend=1-Math.exp(-dt*(target>p.energy?10:4));
+  p.energy+=(target-p.energy)*blend;
+  face.focus+=((over?1:0)-face.focus)*(1-Math.exp(-dt*10));
+  const energy = p.energy+pulse*.55;
+  // Integrate extra travel instead of scaling absolute time on hover.
+  p.clock+=dt*(p.energy*1.05*config.animationSpeed+pulse*5);
+  if (energy>.005 && w>2 && h>2) block(x+1,y+1,w-2,h-2,paper ? config.accentDim : config.glowColor,energy*(paper ? .23 : .13));
+  const focus=max(face.focus*strength,pulse);
+  if (focus>.005 && w>=16 && h>=16) {
+    brackets(x+1,y+1,w-2,h-2,10,paper ? hot : config.accentBright,focus*1.2);
+  }
+}
+
+// Keep the calibration line visible over dense dot and bar instruments.
+function drawCalibration({face,ping},now) {
+  if (face.w<=0 || face.h<=0) return;
+  const phase=(now-ping)*Math.PI/900;
+  const u=face.x+(face.w-1)*(.5-.5*cos(phase));
+  const trail=min(3,u-face.x);
+  block(u-trail,face.y,trail,face.h,primary,sin(phase)*.21);
+  block(u,face.y,1,face.h,paper ? hot : config.accentBright,sin(phase)*.9);
+}
+
+// Side scales occupy only free space outside the dial.
+const dials = new Set([radar,gauge,rings,horizon,orbit,armature,atlas,scatter]);
+function dialTrim({x,y,cy,r,w,h},t,plate) {
+  const gap=w/2-r;
+  if (gap<10) return;
+  for (let i=0;i<2;i++) {
+    const u=i?x+w:x, dir=i?-1:1;
+    if (plate) {
+      const count=max(4,floor(h/6));
+      for (let j=0;j<=count;j++) {
+        const len=j%4?2:5;
+        block(u-(i?len:0),y+h*j/count,len,1,guide,.45);
+      }
+      if (gap>=27) {
+        const col=i?u-21:u+8;
+        label(col,y+6,i?'MAX':'MIN');
+        for (let j=16;j<h-9;j+=4) block(col,y+j,11,2,guide,.19);
+        if (gap>=38) for (let j=0;j<h-4;j+=5)
+          block(u+dir*29-(i?3:0),y+j,3,1,primary,.46);
+        block(col,y+10,12,1,primary,.5);
+        block(col,y+h-3,12,2,primary,.42);
+      }
+    } else {
+      const v=cy+sin(t*.83+i*2)*h*.35;
+      block(u-(i?6:0),v,6,2,config.accentBright,.9);
+      if (gap>=27) {
+        const col=i?u-21:u+8;
+        setFillStyle(rgba(guide,.6));
+        for (let j=16;j<h-9;j+=4) if (y+j>v) ctx.fillRect(col,y+j,11,2);
+      }
+    }
+  }
+}
+
+// ── MAIN LOOP ───────────────────────────────────────────
+function animate() {
+  animationFrame = 0;
+  if (document.hidden || !canvasVisible) return;
+  if (!hasValidViewportSize()) {
+    resize();
+
+    if (!hasValidViewportSize()) {
+      queueFrame();
+      return;
+    }
+  }
+
+  const t = performance.now();
+  const delta = previous ? min(80,t-previous)*.001 : 0;
+  previous = t;
+  const still=reduced.matches;
+  if (!still) updateQuality(t);
+  if (!prepareStaticLayers() && still && wasStill) {
+    queueFrame();
+    return;
+  }
+  wasStill=still;
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.drawImage(borderLayer,0,0);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  const speed = still ? 0 : config.animationSpeed;
+  const strength = config.interaction==='Off' ? 0 : config.interaction==='Strong' ? 1.3 : .95;
+  // Sweep diagonally for eight seconds with a quiet tail before repeating.
+  const scanFront = config.idleScan && speed>0 && t>=scanStart
+    ? ((t-scanStart)%10000)/6400-scanRadius : -1;
+  elapsed += delta*speed;
+  for (const p of panelLayout) {
+    const progress = still ? 1 : clamp((t-p.revealAt)/p.revealDuration,0,1);
+    if (progress<1) block(p.x,p.y,p.w,p.h,config.bgColor,(1-progress)**3);
+    if (!progress) continue;
+    if (!still) react(p,t,delta,strength,scanFront);
+    const local=p.clock+elapsed*p.rate;
+    const packet=(elapsed+p.bus*.13)%(9+p.bus%8)-p.hop*.21;
+    p.burst=speed ? max(0,strength ? 1-(t-p.ping)/320 : 0,1-abs(packet-.18)*5) : 0;
+    if (speed && p.hop && config.floatingDensity && packet>=0 && packet<.2)
+      block(p.x-gutter+(gutter-2)*packet*5,p.y+13,2,3,config.accentBright);
+    if (p.burst>0 && p.w>=28 && p.h>=24)
+      brackets(p.x+2,p.y+2,p.w-4,p.h-4,6,guide,.76*p.burst);
+    if (p.header) telemetry(p,local,false);
+    const refresh=local%(11+p.face.seed%13);
+    if (refresh<.42 && p.w>=36 && p.h>=30 && speed) {
+      block(p.x+3,p.y+3+(p.h-7)*refresh/.42,p.w-6,1,guide,.22*sin(refresh*7.48));
+    }
+    if (dials.has(p.draw)) dialTrim(p.face,local,false);
+    p.draw(p.face,local,false);
+    if (t-p.ping<900 && strength && !still) drawCalibration(p,t);
+  }
+  drawTrim(elapsed*1000);
+  queueFrame();
+}
+let elapsed=0, previous=0, wasStill=false;
+queueFrame();
+
+  </script>
+</body>
+</html>

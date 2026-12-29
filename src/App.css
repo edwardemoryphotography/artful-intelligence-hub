@@ -79,6 +79,24 @@
   100% { background-position: 0% 50%; }
 }
 
+/* Greeble Systems wall behind the header and hero — decorative, never takes taps */
+.greeble-wall {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 100vh;
+  height: 100svh;
+  border: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.35;
+  /* Fade out at the bottom, and dim the centre so the hero text stays readable. */
+  mask-image:
+    linear-gradient(to bottom, #000 45%, transparent),
+    radial-gradient(ellipse 38rem 22rem at 50% 24rem, rgba(0, 0, 0, 0.2) 55%, #000);
+  mask-composite: intersect;
+}
+
 /* Sparkle breathing */
 @keyframes breathe {
   0%, 100% { transform: scale(1) rotate(0deg); opacity: 1; }
