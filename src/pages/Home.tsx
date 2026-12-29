@@ -426,7 +426,9 @@ export default function Home() {
 
           <button
             onClick={() => (owner.session ? void owner.signOut() : setShowSignIn((v) => !v))}
-            className="flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold text-white"
+            disabled={!owner.ready}
+            aria-expanded={owner.session ? undefined : showSignIn}
+            className="flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 text-sm font-semibold"
             style={{
               background: owner.session
                 ? 'linear-gradient(135deg,#4796e3,#9177c7)'
@@ -434,14 +436,14 @@ export default function Home() {
               color: owner.session ? '#fff' : 'var(--text-2)',
             }}
             title={owner.session ? 'Signed in as owner — click to sign out' : 'Owner sign-in'}
-            aria-label={owner.session ? 'Sign out' : 'Owner sign in'}
+            aria-label={!owner.ready ? 'Checking session' : owner.session ? 'Sign out' : 'Owner sign in'}
           >
-            E
+            {!owner.ready ? 'Checking…' : owner.session ? 'Sign out' : 'Sign in'}
           </button>
         </div>
       </header>
 
-      {showSignIn && !owner.session && (
+      {owner.ready && showSignIn && !owner.session && (
         <div className="relative z-10 mx-auto mt-4 max-w-md px-6">
           <div
             className="rounded-3xl p-5"
@@ -456,9 +458,15 @@ export default function Home() {
               <input
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                aria-label="Owner email"
+                autoComplete="email"
+                disabled={owner.signInState.phase === 'sending'}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  owner.resetSignInState()
+                }}
                 placeholder="owner@example.com"
-                className="w-full rounded-full px-4 py-2 text-sm outline-none"
+                className="min-w-0 flex-1 rounded-full px-4 py-2 text-base"
                 style={{ background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--line)' }}
               />
               <button
@@ -471,8 +479,10 @@ export default function Home() {
               </button>
             </div>
             {owner.signInState.phase === 'sent' && (
-              <p className="mt-2 text-xs" style={{ color: '#34a853' }}>
-                Link sent to {owner.signInState.email}. Check your inbox.
+              <p role="status" className="mt-3 break-words text-sm" style={{ color: 'var(--text)' }}>
+                Waiting for sign-in. Check {owner.signInState.email} for the latest email
+                and open its link once in this browser. It should return to {window.location.host}.
+                If Codex opens instead, this Hub is still signed out.
               </p>
             )}
             {owner.signInState.phase === 'error' && (
@@ -489,8 +499,12 @@ export default function Home() {
           <Sparkle size={46} />
         </div>
         <h1 className="text-[1.85rem] font-medium leading-tight tracking-tight sm:text-[3.4rem] sm:leading-[1.1]">
-          <span className="gemini-gradient font-semibold">{greeting()}.</span>
-          <br />
+          {owner.session && (
+            <>
+              <span className="gemini-gradient font-semibold">{greeting()}.</span>
+              <br />
+            </>
+          )}
           <span style={{ color: 'var(--text)' }}>One home for the whole flock.</span>
         </h1>
         <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed" style={{ color: 'var(--text-2)' }}>
