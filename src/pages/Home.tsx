@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import '../App.css'
+import { supabase } from '../lib/supabase'
 import { useOwnerSession } from '../hooks/useOwnerSession'
 import { useConstellation } from '../hooks/useConstellation'
 import { askFlock, confirmRoute, type FlockAnswer } from '../lib/flockAsk'
@@ -164,6 +165,7 @@ export default function Home() {
   const [askError, setAskError] = useState<string | null>(null)
   const [routeState, setRouteState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
   const [routeError, setRouteError] = useState<string | null>(null)
+  const [verifying, setVerifying] = useState(false)
   const [email, setEmail] = useState('')
   const [showSignIn, setShowSignIn] = useState(false)
   const [selectedTerritory, setSelectedTerritory] = useState<string | null>(null)
@@ -426,7 +428,9 @@ export default function Home() {
 
           <button
             onClick={() => (owner.session ? void owner.signOut() : setShowSignIn((v) => !v))}
-            className="flex h-9 w-9 items-center justify-center rounded-full text-sm font-semibold text-white"
+            disabled={!owner.ready}
+            aria-expanded={owner.session ? undefined : showSignIn}
+            className="flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-3 text-sm font-semibold"
             style={{
               background: owner.session
                 ? 'linear-gradient(135deg,#4796e3,#9177c7)'
@@ -434,14 +438,14 @@ export default function Home() {
               color: owner.session ? '#fff' : 'var(--text-2)',
             }}
             title={owner.session ? 'Signed in as owner — click to sign out' : 'Owner sign-in'}
-            aria-label={owner.session ? 'Sign out' : 'Owner sign in'}
+            aria-label={!owner.ready ? 'Checking session' : owner.session ? 'Sign out' : 'Owner sign in'}
           >
-            E
+            {!owner.ready ? 'Checking…' : owner.session ? 'Sign out' : 'Sign in'}
           </button>
         </div>
       </header>
 
-      {showSignIn && !owner.session && (
+      {owner.ready && showSignIn && !owner.session && (
         <div className="relative z-10 mx-auto mt-4 max-w-md px-6">
           <div
             className="rounded-3xl p-5"
@@ -449,31 +453,34 @@ export default function Home() {
           >
             <p className="text-sm font-semibold tracking-tight">Owner sign-in</p>
             <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-2)' }}>
-              A magic link unlocks flock-ask and realtime updates. Local readings of the
-              ladder are public and need no session.
+              Sign in with the code in your email to use flock-ask and realtime updates.
             </p>
             <div className="mt-3 flex gap-2">
               <input
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                aria-label="Owner email"
+                autoComplete="email"
+                disabled={verifying || owner.signInState.phase === 'sending'}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  owner.resetSignInState()
+                }}
                 placeholder="owner@example.com"
-                className="w-full rounded-full px-4 py-2 text-sm outline-none"
+                className="min-w-0 flex-1 rounded-full px-4 py-2 text-base"
                 style={{ background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--line)' }}
               />
               <button
                 onClick={() => void owner.sendMagicLink(email)}
-                disabled={owner.signInState.phase === 'sending'}
+                disabled={verifying || owner.signInState.phase === 'sending'}
                 className="shrink-0 rounded-full px-4 py-2 text-sm font-medium text-white"
                 style={{ background: 'linear-gradient(90deg,#4796e3,#9177c7)' }}
               >
-                {owner.signInState.phase === 'sending' ? 'Sending…' : 'Send link'}
+                {owner.signInState.phase === 'sending' ? 'Sending…' : 'Send code'}
               </button>
             </div>
             {owner.signInState.phase === 'sent' && (
-              <p className="mt-2 text-xs" style={{ color: '#34a853' }}>
-                Link sent to {owner.signInState.email}. Check your inbox.
-              </p>
+              <EmailCode email={owner.signInState.email} busy={verifying} setBusy={setVerifying} />
             )}
             {owner.signInState.phase === 'error' && (
               <p className="mt-2 text-xs" style={{ color: '#d96570' }}>
@@ -489,8 +496,12 @@ export default function Home() {
           <Sparkle size={46} />
         </div>
         <h1 className="text-[1.85rem] font-medium leading-tight tracking-tight sm:text-[3.4rem] sm:leading-[1.1]">
-          <span className="gemini-gradient font-semibold">{greeting()}.</span>
-          <br />
+          {owner.session && (
+            <>
+              <span className="gemini-gradient font-semibold">{greeting()}.</span>
+              <br />
+            </>
+          )}
           <span style={{ color: 'var(--text)' }}>One home for the whole flock.</span>
         </h1>
         <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed" style={{ color: 'var(--text-2)' }}>
@@ -795,6 +806,57 @@ export default function Home() {
 /* ------------------------------------------------------------------ */
 /* Sub-components                                                       */
 /* ------------------------------------------------------------------ */
+
+function EmailCode({ email, busy, setBusy }: {
+  email: string
+  busy: boolean
+  setBusy: (value: boolean) => void
+}) {
+  const [message, setMessage] = useState('')
+
+  async function verify(form: HTMLFormElement) {
+    if (busy) return
+    const token = String(new FormData(form).get('code') ?? '').trim()
+    if (!token) return
+    setBusy(true)
+    setMessage('')
+    try {
+      // The existing auth listener updates the Hub when Supabase issues a session.
+      const { data, error } = await supabase.auth.verifyOtp({ email, token, type: 'email' })
+      if (error || !data.session) {
+        setMessage('Could not verify this code. Check the newest email or request a fresh code.')
+      }
+    } catch {
+      setMessage('Could not reach the sign-in service. Check your connection and try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form method="post" className="mt-3" onSubmit={(event) => {
+      event.preventDefault()
+      void verify(event.currentTarget)
+    }}>
+      <p role="status" className="break-words text-sm">
+        Check {email} for “Your Magic Link”. Enter the Codex code here and leave the link unopened.
+        If you already opened the link, request a fresh code.
+      </p>
+      <div className="mt-3 flex gap-2">
+        <input name="code" aria-label="Email code" placeholder="Email code" required
+          inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]+"
+          disabled={busy} onChange={() => setMessage('')}
+          className="min-w-0 flex-1 rounded-full px-4 py-2 text-base"
+          style={{ background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--line)' }}
+        />
+        <button type="submit" disabled={busy} className="rounded-full bg-blue-700 px-4 py-2 text-sm text-white">
+          {busy ? 'Checking…' : 'Sign in'}
+        </button>
+      </div>
+      {message && <p role="alert" className="mt-2 text-sm">{message}</p>}
+    </form>
+  )
+}
 
 function LadderProvenance({
   source,
