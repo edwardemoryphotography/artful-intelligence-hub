@@ -783,7 +783,10 @@ function ring(x, y, r, color, alpha, start = 0, end = TAU, weight = 1) {
   ctx.stroke();
   ctx.lineWidth = 1;
 }
+// Local change: no words or numbers. The readings are invented, and this wall
+// sits behind real status, so label, lettering and digits draw nothing.
 function label(x, y, text, alpha = 0.85) {
+  return;
   setFillStyle(rgba(ink, paper ? 1 : alpha));
   ctx.font = '8px monospace';
   ctx.fillText(text, snap(x), snap(y));
@@ -829,6 +832,7 @@ const electrodes = [[1,0,3,1],[4,1,1,3],[4,5,1,3],[1,8,3,1],
   [0,5,1,3],[0,1,1,3],[1,4,3,1]];
 const masks = [63,6,91,79,102,109,125,7,127,111];
 function digits(owner,x,y,value,ink,alpha) {
+  return;
   if (owner.value!==value) {
     owner.value=value;
     const path=owner.segments=new Path2D();
@@ -908,6 +912,7 @@ const channels = new Map([
 
 let ink,hot,primary,guide;
 function lettering(x,y,text,color=ink,alpha=.8,size=8) {
+  return;
   setFillStyle(rgba(paper && color !== config.panelBg ? ink : color,paper ? 1 : alpha));
   ctx.font=size+'px monospace';
   ctx.fillText(text,snap(x),snap(y));
@@ -1875,8 +1880,8 @@ const instruments = [
 
 function makePanel(x,y,w,h,draw,seed) {
   const pad = min(9, floor(min(w,h)/3), max(5, floor(min(w,h)*.085)));
-  const header = w>=128 && h>=112 ? 30 : w>=86 && h>=56 && (!dials.has(draw)||h>=72) ? 13 : 0;
-  const footer = w>=152 && h>=124 ? 17 : 0;
+  // Local change: no reading strips, so each shape fills its whole panel.
+  const header = 0, footer = 0;
   const face = {x:x+pad,y:y+pad+header,w:w-pad*2,h:h-pad*2-header-footer,
     cx:x+w/2,cy:y+(h+header-footer)/2,r:min(w,h-header-footer)/2-pad,seed,focus:0};
   return {x,y,w,h,draw,face,header,footer,clock:seed%317+seed%97/97,
